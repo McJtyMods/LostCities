@@ -1,5 +1,6 @@
 package mcjty.lostcities.worldgen.gen;
 
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.worldgen.ChunkDriver;
 import mcjty.lostcities.worldgen.LostCityTerrainFeature;
 import mcjty.lostcities.worldgen.lost.BuildingInfo;
@@ -28,6 +29,10 @@ final class Supports {
         ChunkDriver driver = feature.getDriver();
         CompiledPalette palette = feature.computePalette(info, part);
         int minY = info.provider.getWorld().getMinY();
+        ChunkPartData.Tracker tracker = feature.getPartTracker();
+        if (tracker != null) {
+            tracker.startPart(info, part, 0, topY - sliceCount + 1, 0, transform, ChunkPartData.Mode.SUPPORT);
+        }
 
         for (int x = 0; x < part.getXSize(); x++) {
             for (int z = 0; z < part.getZSize(); z++) {
@@ -48,7 +53,11 @@ final class Supports {
                                 + part.getName() + "'!");
                     }
                     if (!state.isAir() && !state.is(Blocks.STRUCTURE_VOID)) {
-                        driver.block(feature.transformBlockState(transform, state));
+                        BlockState placed = feature.transformBlockState(transform, state);
+                        if (placed.hasBlockEntity()) {
+                            feature.placePartBlockEntity(placed, palette.getInfo(c));
+                        }
+                        driver.block(placed);
                     }
                     driver.decY();
                     if (--partY < 0) {
@@ -56,6 +65,9 @@ final class Supports {
                     }
                 }
             }
+        }
+        if (tracker != null) {
+            tracker.endPart();
         }
     }
 }

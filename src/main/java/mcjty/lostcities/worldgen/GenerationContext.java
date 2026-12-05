@@ -1,5 +1,6 @@
 package mcjty.lostcities.worldgen;
 
+import mcjty.lostcities.editor.ChunkPartData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -22,6 +23,8 @@ public final class GenerationContext {
     private final ScratchBuffers buffers;
     private final WorldGenLevel world;
     private char street;
+    private ChunkPartData.Tracker partTracker;
+    private ChunkDriver driver;
 
     private GenerationContext(int paletteSeed) {
         this(paletteSeed, new ScratchBuffers(), null);
@@ -31,6 +34,7 @@ public final class GenerationContext {
         this.paletteSeed = paletteSeed;
         this.buffers = buffers;
         this.world = world;
+        this.driver = buffers.driver;
     }
 
     public static Scope open(WorldGenLevel world, long worldSeed, ResourceKey<Level> dimension, int chunkX, int chunkZ) {
@@ -75,6 +79,15 @@ public final class GenerationContext {
         this.street = street;
     }
 
+    ChunkPartData.Tracker partTracker() {
+        return partTracker;
+    }
+
+    void setPartTracker(ChunkPartData.Tracker partTracker) {
+        this.partTracker = partTracker;
+        this.driver = new ChunkDriver.Editing(partTracker);
+    }
+
     double[] rubbleBuffer() {
         return buffers.rubble;
     }
@@ -112,7 +125,7 @@ public final class GenerationContext {
     }
 
     ChunkDriver driver() {
-        return buffers.driver;
+        return driver;
     }
 
     private static long mixSeed(long worldSeed, ResourceKey<Level> dimension, int chunkX, int chunkZ) {
