@@ -2,6 +2,7 @@ package mcjty.lostcities.worldgen.gen;
 
 import mcjty.lostcities.api.ILostCities;
 import mcjty.lostcities.config.StreetGenerationMode;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.worldgen.ChunkDriver;
 import mcjty.lostcities.worldgen.LostCityTerrainFeature;
 import mcjty.lostcities.worldgen.lost.BuildingInfo;
@@ -41,12 +42,17 @@ public class Bridges {
         int bridgeLevel = info.provider.getStreetGenerationMode() == StreetGenerationMode.HIERARCHICAL_GRID_V1
                 ? info.profile.GROUNDLEVEL
                 : info.profile.GROUNDLEVEL + 1;
+        Transform transform = orientation == Orientation.X ? Transform.ROTATE_NONE : Transform.MIRROR_90_X;
+        ChunkPartData.Tracker tracker = feature.getPartTracker();
+        if (tracker != null) {
+            tracker.startPart(info, bt, 0, bridgeLevel, 0, transform, ChunkPartData.Mode.BRIDGE);
+        }
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 driver.current(x, bridgeLevel, z);
                 int l = 0;
                 while (l < bt.getSliceCount()) {
-                    Character c = orientation == Orientation.X ? bt.getPaletteChar(x, l, z) : bt.getPaletteChar(z, l, x); // @todo general rotation system?
+                    Character c = orientation == Orientation.X ? bt.getPaletteChar(x, l, z) : bt.getPaletteChar(z, l, x);
                     BlockState b = compiledPalette.get(c);
                     Palette.Info inf = compiledPalette.getInfo(c);
                     if (inf != null) {
@@ -62,6 +68,9 @@ public class Bridges {
                     l++;
                 }
             }
+        }
+        if (tracker != null) {
+            tracker.endPart();
         }
 
         Character support = bt.getMetaChar(ILostCities.META_SUPPORT);
@@ -89,7 +98,6 @@ public class Bridges {
                 // Needs support
                 if (supportPartName != null) {
                     BuildingPart supportPart = AssetRegistries.PARTS.getOrThrow(info.provider.getWorld(), supportPartName);
-                    Transform transform = orientation == Orientation.X ? Transform.ROTATE_NONE : Transform.MIRROR_90_X;
                     Supports.generatePart(feature, info, supportPart, transform, bridgeLevel - 1);
                 } else {
                     for (int y = info.waterLevel - 10; y <= info.groundLevel; y++) {

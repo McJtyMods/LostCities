@@ -1,5 +1,6 @@
 package mcjty.lostcities.worldgen.gen;
 
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.config.LostCityProfile;
 import mcjty.lostcities.varia.ChunkCoord;
 import mcjty.lostcities.varia.QualityRandom;
@@ -439,6 +440,10 @@ public class Scattered {
                         BuildingPart supportPart = supportPartName == null ? part
                                 : AssetRegistries.PARTS.getOrThrow(provider.getWorld(), supportPartName);
                         CompiledPalette compiledPalette = feature.computePalette(info, supportPart);
+                        ChunkPartData.Tracker tracker = feature.getPartTracker();
+                        if (tracker != null) {
+                            tracker.startPart(info, supportPart, 0, lowestLevel - 1, 0, transform, ChunkPartData.Mode.SCATTERED_SUPPORT);
+                        }
                         for (int x = 0; x < supportPart.getXSize(); x++) {
                             for (int z = 0; z < supportPart.getZSize(); z++) {
                                 char c = supportPart.getPaletteChar(x, 0, z);
@@ -455,6 +460,9 @@ public class Scattered {
                                     }
                                 }
                             }
+                        }
+                        if (tracker != null) {
+                            tracker.endPart();
                         }
                     }
                 }

@@ -1,0 +1,289 @@
+package mcjty.lostcities.editor;
+
+import mcjty.lostcities.LostCities;
+import mcjty.lostcities.setup.CustomRegistries;
+import mcjty.lostcities.varia.ChunkCoord;
+import mcjty.lostcities.varia.Tools;
+import mcjty.lostcities.worldgen.IDimensionInfo;
+import mcjty.lostcities.worldgen.LostCityTerrainFeature;
+import mcjty.lostcities.worldgen.lost.BuildingInfo;
+import mcjty.lostcities.worldgen.lost.cityassets.BuildingPart;
+import mcjty.lostcities.worldgen.lost.cityassets.CompiledPalette;
+import mcjty.lostcities.worldgen.lost.regassets.BuildingPartRE;
+import mcjty.lostcities.worldgen.lost.regassets.PaletteRE;
+import mcjty.lostcities.worldgen.lost.regassets.data.DataTools;
+import mcjty.lostcities.worldgen.lost.regassets.data.PaletteEntry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+public final class PartUpdater {
+
+    public record Result(Path directory, int exported, List<String> conflicts, List<String> errors) {
+    }
+
+    private record Occurrence(ChunkPartData.Placement placement, int bottom) {
+    }
+
+    private PartUpdater() {
+    }
+
+    public static Result export(ServerLevel level, IDimensionInfo dimension, LevelChunk chunk, ChunkPartData data) throws IOException {
+        Map<ResourceLocation, List<ChunkPartData.Cell>> changes = new LinkedHashMap<>();
+        for (ChunkPartData.Cell cell : data.findChanges(chunk, level.holderLookup(Registries.BLOCK))) {
+            ResourceLocation id = DataTools.fromName(cell.placement().partName());
+            changes.computeIfAbsent(id, key -> new ArrayList<>()).add(cell);
+        }
+
+        Registry<BuildingPartRE> parts = level.registryAccess().registryOrThrow(CustomRegistries.PART_REGISTRY_KEY);
+        PartUpdates workspace = PartUpdates.open();
+        int exported = 0;
+        List<String> conflicts = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        for (Map.Entry<ResourceLocation, List<ChunkPartData.Cell>> entry : changes.entrySet()) {
+            ResourceLocation id = entry.getKey();
+            try {
+                BuildingPartRE original = parts.get(id);
+                if (original == null) {
+                    throw new IllegalArgumentException("part is missing from the active datapacks");
+                }
+                BuildingPartRE edited = workspace.read(id);
+                List<BuildingPartRE> replacements = updatePart(level, dimension, data, edited == null ? original : edited,
+                        id, entry.getValue());
+                if (replacements.size() > 1) {
+                    Path directory = workspace.writeAlternatives(id, replacements);
+                    conflicts.add(id + " in " + workspace.root().relativize(directory));
+                    exported += replacements.size();
+                } else if (!replacements.isEmpty()) {
+                    workspace.write(id, replacements.get(0));
+                    exported++;
+                }
+            } catch (RuntimeException | IOException e) {
+                LostCities.LOGGER.warn("Could not export Lost Cities part {}", id, e);
+                errors.add(id + " (" + e.getMessage() + ")");
+            }
+        }
+        return new Result(workspace.root(), exported, conflicts, errors);
+    }
+
+    private static List<BuildingPartRE> updatePart(ServerLevel level, IDimensionInfo dimension, ChunkPartData data,
+                                                   BuildingPartRE original, ResourceLocation id, List<ChunkPartData.Cell> changes) {
+        BuildingPart part = new BuildingPart(original.setRegistryName(id));
+        LostCityTerrainFeature feature = dimension.getFeature();
+        Set<Character> used = new HashSet<>();
+        used.add(' ');
+        for (String slice : original.getSlices()) {
+            for (int i = 0; i < slice.length(); i++) {
+                used.add(slice.charAt(i));
+            }
+        }
+        Map<ChunkCoord, CompiledPalette> palettes = new HashMap<>();
+        for (ChunkPartData.Placement placement : data.placements()) {
+            if (id.equals(DataTools.fromName(placement.partName()))) {
+                ChunkCoord coord = paletteCoord(level, placement);
+                CompiledPalette palette = palettes.computeIfAbsent(coord,
+                        key -> feature.computePalette(BuildingInfo.getBuildingInfo(key, dimension), part));
+                used.addAll(palette.getCharacters());
+            }
+        }
+
+        PaletteRE local = original.getLocalPalette();
+        if (local == null && original.getRefPaletteName() != null) {
+            Registry<PaletteRE> registry = level.registryAccess().registryOrThrow(CustomRegistries.PALETTE_REGISTRY_KEY);
+            local = registry.get(DataTools.fromName(original.getRefPaletteName()));
+            if (local == null) {
+                throw new IllegalArgumentException("referenced palette is missing from the active datapacks");
+            }
+        }
+        if (local != null) {
+            local.getPaletteEntries().forEach(e -> used.add(e.getChr().charAt(0)));
+        }
+
+        Map<BlockState, Character> additions = new LinkedHashMap<>();
+        Map<ChunkPartData.Placement, Map<BlockState, List<Character>>> symbols = new HashMap<>();
+        Map<Occurrence, Map<Integer, Character>> occurrences = new LinkedHashMap<>();
+        for (ChunkPartData.Cell cell : changes) {
+            ChunkPartData.Placement placement = cell.placement();
+            if (part.getXSize() != placement.xSize() || part.getZSize() != placement.zSize()
+                    || part.getSliceCount() != placement.slices()) {
+                throw new IllegalArgumentException("part dimensions changed since the chunk was generated");
+            }
+            int sliceSize = part.getXSize() * part.getZSize();
+            int y = cell.sourceIndex() / sliceSize;
+            char initial = sourceSymbol(original, cell.sourceIndex());
+            Map<BlockState, List<Character>> reversePalette = symbols.computeIfAbsent(placement,
+                    key -> reversePalette(palettes.get(paletteCoord(level, key)), feature, key));
+            BlockState desired = cell.current();
+            if (desired.isAir()) {
+                desired = switch (placement.mode()) {
+                    case HARD_AIR_PART -> Blocks.STRUCTURE_VOID.defaultBlockState();
+                    case PART, WATER_LEVEL_PART -> Blocks.CAVE_AIR.defaultBlockState();
+                    case BRIDGE, SUPPORT, SCATTERED_SUPPORT -> Blocks.AIR.defaultBlockState();
+                };
+            }
+            Character symbol = findSymbol(reversePalette, desired, initial);
+            if (symbol == null) {
+                BlockState state = untransform(feature, placement, desired);
+                symbol = additions.computeIfAbsent(state, s -> allocateSymbol(used));
+            }
+
+            Occurrence occurrence = new Occurrence(placement, cell.worldY() - y);
+            occurrences.computeIfAbsent(occurrence, key -> new LinkedHashMap<>()).put(cell.sourceIndex(), symbol);
+        }
+        List<BuildingPartRE> result = new ArrayList<>();
+        Set<Map<Integer, Character>> variants = mergeOccurrences(occurrences);
+        for (Map<Integer, Character> edits : variants) {
+            if (variants.size() > 1 || edits.entrySet().stream().anyMatch(e -> e.getValue() != sourceSymbol(original, e.getKey()))) {
+                result.add(replace(original, local, edits, additions));
+            }
+        }
+        return result;
+    }
+
+    static ChunkCoord paletteCoord(ServerLevel level, ChunkPartData.Placement placement) {
+        return new ChunkCoord(level.dimension(), placement.paletteX(), placement.paletteZ());
+    }
+
+    private static Map<BlockState, List<Character>> reversePalette(CompiledPalette palette, LostCityTerrainFeature feature,
+                                                                 ChunkPartData.Placement placement) {
+        Map<BlockState, List<Character>> symbols = new HashMap<>();
+        List<Character> characters = palette.getCharacters().stream().sorted(Comparator.reverseOrder()).toList();
+        for (char symbol : characters) {
+            Set<BlockState> states = palette.getAll(symbol);
+            if (states.size() == 1) {
+                BlockState state = transform(feature, placement, states.iterator().next());
+                if (symbol != ' ' || state.isAir()) {
+                    List<Character> candidates = symbols.computeIfAbsent(state, s -> new ArrayList<>());
+                    // Special entries may run generation hooks, so prefer a plain mapping.
+                    if (palette.getInfo(symbol) == null) {
+                        candidates.add(0, symbol);
+                    } else {
+                        candidates.add(symbol);
+                    }
+                }
+            }
+        }
+        return symbols;
+    }
+
+    private static Character findSymbol(Map<BlockState, List<Character>> palette, BlockState desired, char initial) {
+        List<Character> candidates = palette.getOrDefault(desired, List.of());
+        if (candidates.contains(initial)) {
+            return initial;
+        }
+        return candidates.isEmpty() ? null : candidates.get(0);
+    }
+
+    static BlockState transform(LostCityTerrainFeature feature, ChunkPartData.Placement placement, BlockState state) {
+        return placement.rotatesBlocks() ? feature.transformBlockState(placement.transform(), state) : state;
+    }
+
+    private static BlockState untransform(LostCityTerrainFeature feature, ChunkPartData.Placement placement, BlockState state) {
+        if (transform(feature, placement, state) == state) {
+            return state;
+        }
+        for (BlockState candidate : state.getBlock().getStateDefinition().getPossibleStates()) {
+            if (transform(feature, placement, candidate) == state) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException("block state cannot be represented in this orientation: " + Tools.stateToString(state));
+    }
+
+    private static char allocateSymbol(Set<Character> used) {
+        // Reserve new symbols in the BMP private-use range to avoid conventional palette characters.
+        for (char c = '\uE000'; c <= '\uF8FF'; c++) {
+            if (used.add(c)) {
+                return c;
+            }
+        }
+        throw new IllegalArgumentException("no free local palette characters");
+    }
+
+    private static Set<Map<Integer, Character>> mergeOccurrences(Map<Occurrence, Map<Integer, Character>> occurrences) {
+        Map<Integer, Character> common = new LinkedHashMap<>();
+        Set<Integer> conflicts = new HashSet<>();
+        for (Map<Integer, Character> edits : occurrences.values()) {
+            edits.forEach((cell, symbol) -> {
+                Character previous = common.putIfAbsent(cell, symbol);
+                if (previous != null && !previous.equals(symbol)) {
+                    conflicts.add(cell);
+                }
+            });
+        }
+        if (conflicts.isEmpty()) {
+            return Set.of(common);
+        }
+        common.keySet().removeAll(conflicts);
+        Set<Map<Integer, Character>> alternatives = new LinkedHashSet<>();
+        for (Map<Integer, Character> edits : occurrences.values()) {
+            if (edits.keySet().stream().anyMatch(conflicts::contains)) {
+                Map<Integer, Character> alternative = new LinkedHashMap<>(common);
+                alternative.putAll(edits);
+                alternatives.add(alternative);
+            }
+        }
+        return alternatives;
+    }
+
+    private static BuildingPartRE replace(BuildingPartRE original, PaletteRE local, Map<Integer, Character> edits,
+                                          Map<BlockState, Character> additions) {
+        List<List<String>> slices = new ArrayList<>();
+        Set<Character> chosen = new HashSet<>(edits.values());
+        int cell = 0;
+        for (String slice : original.getSlices()) {
+            List<String> rows = new ArrayList<>();
+            for (int z = 0; z < original.getzSize(); z++) {
+                StringBuilder row = new StringBuilder(original.getxSize());
+                for (int x = 0; x < original.getxSize(); x++) {
+                    row.append(edits.getOrDefault(cell++, slice.charAt(z * original.getxSize() + x)).charValue());
+                }
+                rows.add(row.toString());
+            }
+            slices.add(rows);
+        }
+
+        List<PaletteEntry> newEntries = new ArrayList<>();
+        additions.forEach((state, symbol) -> {
+            if (chosen.contains(symbol)) {
+                newEntries.add(new PaletteEntry(symbol.toString(), Optional.of(Tools.stateToString(state)), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+            }
+        });
+        Optional<String> reference = Optional.ofNullable(original.getRefPaletteName());
+        if (!newEntries.isEmpty()) {
+            if (local != null) {
+                newEntries.addAll(0, local.getPaletteEntries());
+            }
+            // This version loads either an inline palette or a reference. Inline the original entries alongside the additions.
+            local = new PaletteRE(newEntries);
+            reference = Optional.empty();
+        } else {
+            local = original.getLocalPalette();
+        }
+        return new BuildingPartRE(original.getxSize(), original.getzSize(), slices, reference,
+                Optional.ofNullable(local), Optional.ofNullable(original.getMetadata()));
+    }
+
+    static char sourceSymbol(BuildingPartRE part, int index) {
+        int sliceSize = part.getxSize() * part.getzSize();
+        return part.getSlices()[index / sliceSize].charAt(index % sliceSize);
+    }
+}

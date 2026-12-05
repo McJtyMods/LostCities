@@ -1,3 +1,9 @@
+1.20-7.5.10:
+- Added three new commands for edit mode:
+  - /lostcities update to export edited parts in the current edit-mode chunk as replacement datapack JSON.
+  - /lostcities refreshworld to preview exported parts in loaded edit-mode chunks
+  - /lostcities revert to restore the current chunk and archive its part overrides.
+
 1.20-7.5.9:
 - Fixed cities failing to generate in Lost Worlds Caves with the cavern profile.
 

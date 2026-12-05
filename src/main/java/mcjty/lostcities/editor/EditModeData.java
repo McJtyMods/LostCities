@@ -28,8 +28,11 @@ public class EditModeData extends SavedData {
 
     @Nonnull
     public static EditModeData getData() {
-        ServerLevel overworld = WorldTools.getOverworld();
-        DimensionDataStorage storage = overworld.getDataStorage();
+        return getData(WorldTools.getOverworld());
+    }
+
+    public static EditModeData getData(ServerLevel level) {
+        DimensionDataStorage storage = level.getServer().overworld().getDataStorage();
         return storage.computeIfAbsent(EditModeData::new, EditModeData::new, NAME);
     }
 
@@ -40,23 +43,35 @@ public class EditModeData extends SavedData {
         ListTag data = nbt.getList("data", Tag.TAG_COMPOUND);
         for (Tag t : data) {
             CompoundTag pdTag = (CompoundTag) t;
-            ResourceKey<Level> level = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(pdTag.getString("level")));
-            int chunkX = pdTag.getInt("x");
-            int chunkZ = pdTag.getInt("z");
-            ChunkCoord pos = new ChunkCoord(level, chunkX, chunkZ);
-            String part = pdTag.getString("part");
-            int y = pdTag.getInt("y");
-            addPartData(pos, y, part);
+            partData.computeIfAbsent(readCoord(pdTag), p -> new ArrayList<>())
+                    .add(new PartData(pdTag.getString("part"), pdTag.getInt("y")));
         }
     }
 
-    public void addPartData(ChunkCoord pos, int y, String partName) {
-        partData.computeIfAbsent(pos, p -> new ArrayList<>()).add(new PartData(partName, y));
-        setDirty();
+    public void recordParts(ChunkCoord pos, List<PartData> parts) {
+        if (parts.isEmpty()) {
+            if (partData.remove(pos) != null) {
+                setDirty();
+            }
+        } else {
+            partData.put(pos, parts);
+            setDirty();
+        }
     }
 
     public List<PartData> getPartData(ChunkCoord pos) {
         return partData.getOrDefault(pos, Collections.emptyList());
+    }
+
+    private static ChunkCoord readCoord(CompoundTag tag) {
+        ResourceKey<Level> level = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(tag.getString("level")));
+        return new ChunkCoord(level, tag.getInt("x"), tag.getInt("z"));
+    }
+
+    private static void writeCoord(CompoundTag tag, ChunkCoord pos) {
+        tag.putString("level", pos.dimension().location().toString());
+        tag.putInt("x", pos.chunkX());
+        tag.putInt("z", pos.chunkZ());
     }
 
     @Override
@@ -65,9 +80,7 @@ public class EditModeData extends SavedData {
         partData.forEach((pos, list) -> {
             for (PartData pd : list) {
                 CompoundTag pdTag = new CompoundTag();
-                pdTag.putString("level", pos.dimension().location().toString());
-                pdTag.putInt("x", pos.chunkX());
-                pdTag.putInt("z", pos.chunkZ());
+                writeCoord(pdTag, pos);
                 pdTag.putString("part", pd.partName());
                 pdTag.putInt("y", pd.y());
                 data.add(pdTag);

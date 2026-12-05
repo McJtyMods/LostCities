@@ -33,6 +33,9 @@ public class ModCommands {
                         .then(CommandResumeEdit.register(dispatcher))
                         .then(CommandListParts.register(dispatcher))
                         .then(CommandExportPart.register(dispatcher))
+                        .then(CommandUpdate.register())
+                        .then(CommandUpdate.registerRefresh())
+                        .then(CommandUpdate.registerRevert())
                         .then(CommandTestFill.register(dispatcher))
         );
 

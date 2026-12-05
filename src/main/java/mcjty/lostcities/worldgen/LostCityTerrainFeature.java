@@ -5,6 +5,7 @@ import mcjty.lostcities.api.ILostCities;
 import mcjty.lostcities.api.LostCityEvent;
 import mcjty.lostcities.api.RailChunkType;
 import mcjty.lostcities.config.LostCityProfile;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.editor.EditModeData;
 import mcjty.lostcities.setup.Config;
 import mcjty.lostcities.setup.ModSetup;
@@ -23,6 +24,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
@@ -282,6 +284,11 @@ public class LostCityTerrainFeature {
         int chunkZ = chunk.getPos().z;
 
         try (GenerationContext.Scope ignored = GenerationContext.open(region, provider.getSeed(), provider.getType(), chunkX, chunkZ)) {
+            ChunkPartData.Tracker partTracker = profile.EDITMODE
+                    ? new ChunkPartData.Tracker(chunk.getMinBuildHeight(), chunk.getMaxBuildHeight()) : null;
+            if (partTracker != null) {
+                GenerationContext.current().setPartTracker(partTracker);
+            }
             LevelAccessor oldRegion = getDriver().getRegion();
             ChunkAccess oldChunk = getDriver().getPrimer();
             ChunkCoord coord = new ChunkCoord(provider.getType(), chunkX, chunkZ);
@@ -344,6 +351,10 @@ public class LostCityTerrainFeature {
 //            generateMonorails(info);
 //        }
 //
+                // Lighting and damage affect the generated appearance of the parts already placed.
+                if (partTracker != null) {
+                    partTracker.finishConstruction();
+                }
                 fixTorches(info);
 
                 // We make a new random here because the primer for a normal chunk may have
@@ -364,6 +375,12 @@ public class LostCityTerrainFeature {
                 getDriver().setPrimer(oldRegion, oldChunk);
             }
             ChunkFixer.fix(provider, coord);
+            if (partTracker != null) {
+                List<EditModeData.PartData> parts = partTracker.finish(chunk);
+                ServerLevel level = region.getLevel();
+                // Keep the index used by the existing part commands on the server thread.
+                level.getServer().execute(() -> EditModeData.getData(level).recordParts(coord, parts));
+            }
         } finally {
             long time = System.currentTimeMillis() - start;
             statistics.addTime(time);
@@ -380,6 +397,10 @@ public class LostCityTerrainFeature {
 
     public ChunkDriver getDriver() {
         return GenerationContext.current().driver();
+    }
+
+    public ChunkPartData.Tracker getPartTracker() {
+        return profile.EDITMODE ? GenerationContext.current().partTracker() : null;
     }
 
     private int getTopLevel(BuildingInfo info) {
@@ -1783,13 +1804,16 @@ public class LostCityTerrainFeature {
     public int generatePart(BuildingInfo info, IBuildingPart part,
                             Transform transform,
                             int ox, int oy, int oz, HardAirSetting airWaterLevel) {
-        if (profile.EDITMODE) {
-            EditModeData.getData().addPartData(info.coord, oy, part.getName());
-        }
         CompiledPalette compiledPalette = computePalette(info, part);
 
         boolean nowater = part.getMetaBoolean(ILostCities.META_NOWATER);
         boolean forcedAir = part.getMetaBoolean(ILostCities.META_FORCEDAIR);
+        ChunkPartData.Tracker tracker = getPartTracker();
+        if (tracker != null) {
+            ChunkPartData.Mode mode = forcedAir || airWaterLevel == HardAirSetting.AIR ? ChunkPartData.Mode.HARD_AIR_PART
+                    : airWaterLevel == HardAirSetting.WATERLEVEL ? ChunkPartData.Mode.WATER_LEVEL_PART : ChunkPartData.Mode.PART;
+            tracker.startPart(info, part, ox, oy, oz, transform, mode);
+        }
 
         for (int x = 0; x < part.getXSize(); x++) {
             for (int z = 0; z < part.getZSize(); z++) {
@@ -1874,6 +1898,9 @@ public class LostCityTerrainFeature {
                     }
                 }
             }
+        }
+        if (tracker != null) {
+            tracker.endPart();
         }
         return oy + part.getSliceCount();
     }

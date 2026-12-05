@@ -115,6 +115,13 @@ public class CompiledPalette {
         return palette.keySet();
     }
 
+    public boolean hasSameBlocks(char symbol, CompiledPalette other, char otherSymbol) {
+        Object blocks = palette.get(symbol);
+        Object otherBlocks = other.palette.get(otherSymbol);
+        return blocks == otherBlocks || blocks instanceof BlockState[] states && otherBlocks instanceof BlockState[] otherStates
+                && Arrays.equals(states, otherStates);
+    }
+
     /**
      * Return true if this palette entry exists
      */
@@ -158,7 +165,7 @@ public class CompiledPalette {
                 return Collections.emptySet();
             } else {
                 BlockState[] randomBlocks = (BlockState[]) o;
-                return Set.of(randomBlocks);
+                return new HashSet<>(Arrays.asList(randomBlocks));
             }
         } catch (Exception e) {
             throw new RuntimeException(e);
