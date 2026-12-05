@@ -197,6 +197,28 @@ public final class ChunkPartData {
         return changes;
     }
 
+    Cell cellAt(LevelChunk chunk, BlockPos pos) {
+        if (chunk.isOutsideBuildHeight(pos)) {
+            return null;
+        }
+        int packed = (pos.getY() << 8) | ((pos.getZ() & 15) << 4) | (pos.getX() & 15);
+        int low = 0;
+        int high = cells.length / 3 - 1;
+        while (low <= high) {
+            int middle = (low + high) >>> 1;
+            int offset = middle * 3;
+            if (cells[offset] == packed) {
+                return new Cell(placements.get(cells[offset + 1]), cells[offset + 2], pos.getY(), chunk.getBlockState(pos));
+            }
+            if (cells[offset] < packed) {
+                low = middle + 1;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return null;
+    }
+
     boolean hasPreview() {
         return preview != null;
     }

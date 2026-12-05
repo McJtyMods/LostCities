@@ -54,6 +54,7 @@ public final class PartUpdater {
 
         Registry<BuildingPartRE> parts = level.registryAccess().registryOrThrow(CustomRegistries.PART_REGISTRY_KEY);
         PartUpdates workspace = PartUpdates.open();
+        EditPalettes editPalettes = new EditPalettes(workspace);
         int exported = 0;
         List<String> conflicts = new ArrayList<>();
         List<String> errors = new ArrayList<>();
@@ -65,7 +66,7 @@ public final class PartUpdater {
                     throw new IllegalArgumentException("part is missing from the active datapacks");
                 }
                 BuildingPartRE edited = workspace.read(id);
-                List<BuildingPartRE> replacements = updatePart(level, dimension, data, edited == null ? original : edited,
+                List<BuildingPartRE> replacements = updatePart(level, dimension, data, editPalettes, edited == null ? original : edited,
                         id, entry.getValue());
                 if (replacements.size() > 1) {
                     Path directory = workspace.writeAlternatives(id, replacements);
@@ -84,36 +85,20 @@ public final class PartUpdater {
     }
 
     private static List<BuildingPartRE> updatePart(ServerLevel level, IDimensionInfo dimension, ChunkPartData data,
-                                                   BuildingPartRE original, ResourceLocation id, List<ChunkPartData.Cell> changes) {
+                                                   EditPalettes editPalettes, BuildingPartRE original, ResourceLocation id,
+                                                   List<ChunkPartData.Cell> changes) {
         BuildingPart part = new BuildingPart(original.setRegistryName(id));
         LostCityTerrainFeature feature = dimension.getFeature();
-        Set<Character> used = new HashSet<>();
-        used.add(' ');
-        for (String slice : original.getSlices()) {
-            for (int i = 0; i < slice.length(); i++) {
-                used.add(slice.charAt(i));
-            }
-        }
+        PaletteRE local = editPalettes.localAsset(level, original);
+        Set<Character> used = usedSymbols(original, local);
         Map<ChunkCoord, CompiledPalette> palettes = new HashMap<>();
         for (ChunkPartData.Placement placement : data.placements()) {
             if (id.equals(DataTools.fromName(placement.partName()))) {
                 ChunkCoord coord = paletteCoord(level, placement);
                 CompiledPalette palette = palettes.computeIfAbsent(coord,
-                        key -> feature.computePalette(BuildingInfo.getBuildingInfo(key, dimension), part));
+                        key -> editPalettes.compile(level, BuildingInfo.getBuildingInfo(key, dimension), part));
                 used.addAll(palette.getCharacters());
             }
-        }
-
-        PaletteRE local = original.getLocalPalette();
-        if (local == null && original.getRefPaletteName() != null) {
-            Registry<PaletteRE> registry = level.registryAccess().registryOrThrow(CustomRegistries.PALETTE_REGISTRY_KEY);
-            local = registry.get(DataTools.fromName(original.getRefPaletteName()));
-            if (local == null) {
-                throw new IllegalArgumentException("referenced palette is missing from the active datapacks");
-            }
-        }
-        if (local != null) {
-            local.getPaletteEntries().forEach(e -> used.add(e.getChr().charAt(0)));
         }
 
         Map<BlockState, Character> additions = new LinkedHashMap<>();
@@ -159,6 +144,26 @@ public final class PartUpdater {
 
     static ChunkCoord paletteCoord(ServerLevel level, ChunkPartData.Placement placement) {
         return new ChunkCoord(level.dimension(), placement.paletteX(), placement.paletteZ());
+    }
+
+    static Set<Character> usedSymbols(BuildingPartRE part, PaletteRE local) {
+        Set<Character> used = new HashSet<>();
+        used.add(' ');
+        for (String slice : part.getSlices()) {
+            for (int i = 0; i < slice.length(); i++) {
+                used.add(slice.charAt(i));
+            }
+        }
+        if (local != null) {
+            for (PaletteEntry entry : local.getPaletteEntries()) {
+                used.add(entry.getChr().charAt(0));
+                String alias = entry.getFrompalette();
+                if (alias != null && !alias.isEmpty()) {
+                    used.add(alias.charAt(0));
+                }
+            }
+        }
+        return used;
     }
 
     private static Map<BlockState, List<Character>> reversePalette(CompiledPalette palette, LostCityTerrainFeature feature,
@@ -207,7 +212,7 @@ public final class PartUpdater {
         throw new IllegalArgumentException("block state cannot be represented in this orientation: " + Tools.stateToString(state));
     }
 
-    private static char allocateSymbol(Set<Character> used) {
+    static char allocateSymbol(Set<Character> used) {
         // Reserve new symbols in the BMP private-use range to avoid conventional palette characters.
         for (char c = '\uE000'; c <= '\uF8FF'; c++) {
             if (used.add(c)) {
@@ -245,8 +250,25 @@ public final class PartUpdater {
 
     private static BuildingPartRE replace(BuildingPartRE original, PaletteRE local, Map<Integer, Character> edits,
                                           Map<BlockState, Character> additions) {
-        List<List<String>> slices = new ArrayList<>();
         Set<Character> chosen = new HashSet<>(edits.values());
+        List<PaletteEntry> newEntries = new ArrayList<>();
+        additions.forEach((state, symbol) -> {
+            if (chosen.contains(symbol)) {
+                newEntries.add(new PaletteEntry(symbol.toString(), Optional.of(Tools.stateToString(state)), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+            }
+        });
+        if (newEntries.isEmpty()) {
+            return replace(original, edits, null);
+        }
+        if (local != null) {
+            newEntries.addAll(0, local.getPaletteEntries());
+        }
+        return replace(original, edits, new PaletteRE(newEntries));
+    }
+
+    static BuildingPartRE replace(BuildingPartRE original, Map<Integer, Character> edits, PaletteRE inline) {
+        List<List<String>> slices = new ArrayList<>();
         int cell = 0;
         for (String slice : original.getSlices()) {
             List<String> rows = new ArrayList<>();
@@ -259,25 +281,9 @@ public final class PartUpdater {
             }
             slices.add(rows);
         }
-
-        List<PaletteEntry> newEntries = new ArrayList<>();
-        additions.forEach((state, symbol) -> {
-            if (chosen.contains(symbol)) {
-                newEntries.add(new PaletteEntry(symbol.toString(), Optional.of(Tools.stateToString(state)), Optional.empty(),
-                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
-            }
-        });
-        Optional<String> reference = Optional.ofNullable(original.getRefPaletteName());
-        if (!newEntries.isEmpty()) {
-            if (local != null) {
-                newEntries.addAll(0, local.getPaletteEntries());
-            }
-            // This version loads either an inline palette or a reference. Inline the original entries alongside the additions.
-            local = new PaletteRE(newEntries);
-            reference = Optional.empty();
-        } else {
-            local = original.getLocalPalette();
-        }
+        // The loader accepts an inline palette or a reference. An edited palette includes the referenced entries.
+        Optional<String> reference = inline == null ? Optional.ofNullable(original.getRefPaletteName()) : Optional.empty();
+        PaletteRE local = inline == null ? original.getLocalPalette() : inline;
         return new BuildingPartRE(original.getxSize(), original.getzSize(), slices, reference,
                 Optional.ofNullable(local), Optional.ofNullable(original.getMetadata()));
     }
@@ -285,5 +291,16 @@ public final class PartUpdater {
     static char sourceSymbol(BuildingPartRE part, int index) {
         int sliceSize = part.getxSize() * part.getzSize();
         return part.getSlices()[index / sliceSize].charAt(index % sliceSize);
+    }
+
+    static void checkDimensions(ChunkPartData.Placement placement, BuildingPartRE part) {
+        if (part.getxSize() != placement.xSize() || part.getzSize() != placement.zSize() || part.getSlices().length != placement.slices()) {
+            throw new IllegalArgumentException("part dimensions differ from the recorded placement");
+        }
+        for (String slice : part.getSlices()) {
+            if (slice.length() != placement.xSize() * placement.zSize()) {
+                throw new IllegalArgumentException("part has a malformed slice");
+            }
+        }
     }
 }

@@ -22,7 +22,7 @@ import java.io.IOException;
 
 public final class CommandUpdate {
 
-    private record EditChunk(IDimensionInfo dimension, LevelChunk chunk, ChunkPartData data) {
+    record EditChunk(IDimensionInfo dimension, LevelChunk chunk, ChunkPartData data) {
     }
 
     private CommandUpdate() {
@@ -109,6 +109,10 @@ public final class CommandUpdate {
     }
 
     private static EditChunk getEditChunk(CommandSourceStack source) {
+        return getEditChunk(source, BlockPos.containing(source.getPosition()));
+    }
+
+    static EditChunk getEditChunk(CommandSourceStack source, BlockPos target) {
         ServerLevel level = source.getLevel();
         IDimensionInfo dimension = Registration.LOSTCITY_FEATURE.get().getDimensionInfo(level);
         if (dimension == null) {
@@ -120,7 +124,7 @@ public final class CommandUpdate {
             return null;
         }
 
-        ChunkPos pos = new ChunkPos(BlockPos.containing(source.getPosition()));
+        ChunkPos pos = new ChunkPos(target);
         LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
         if (chunk == null) {
             source.sendFailure(ComponentFactory.literal("The target chunk must be loaded."));

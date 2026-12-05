@@ -7,6 +7,7 @@ import mcjty.lostcities.LostCities;
 import mcjty.lostcities.worldgen.lost.cityassets.AssetRegistries;
 import mcjty.lostcities.worldgen.lost.cityassets.Building;
 import mcjty.lostcities.worldgen.lost.cityassets.BuildingPart;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -18,7 +19,7 @@ import java.util.stream.StreamSupport;
 
 public class ModCommands {
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
         LiteralCommandNode<CommandSourceStack> commands = dispatcher.register(
                 Commands.literal(LostCities.MODID)
                         .then(CommandCreateBuilding.register(dispatcher))
@@ -36,6 +37,7 @@ public class ModCommands {
                         .then(CommandUpdate.register())
                         .then(CommandUpdate.registerRefresh())
                         .then(CommandUpdate.registerRevert())
+                        .then(CommandPalette.register(buildContext))
                         .then(CommandTestFill.register(dispatcher))
         );
 

@@ -122,6 +122,32 @@ public class CompiledPalette {
                 && Arrays.equals(states, otherStates);
     }
 
+    public boolean isFixedState(char symbol, BlockState state) {
+        Object blocks = palette.get(symbol);
+        if (blocks instanceof BlockState[] states) {
+            for (BlockState choice : states) {
+                if (choice != state) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return blocks == state;
+    }
+
+    public Map<BlockState, Integer> getWeights(char symbol) {
+        Map<BlockState, Integer> weights = new LinkedHashMap<>();
+        Object blocks = palette.get(symbol);
+        if (blocks instanceof BlockState state) {
+            weights.put(state, 128);
+        } else if (blocks instanceof BlockState[] states) {
+            for (BlockState state : states) {
+                weights.merge(state, 1, Integer::sum);
+            }
+        }
+        return weights;
+    }
+
     /**
      * Return true if this palette entry exists
      */

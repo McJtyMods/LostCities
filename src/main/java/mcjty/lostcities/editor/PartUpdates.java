@@ -3,13 +3,16 @@ package mcjty.lostcities.editor;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import mcjty.lostcities.setup.CustomRegistries;
 import mcjty.lostcities.worldgen.lost.regassets.BuildingPartRE;
+import mcjty.lostcities.worldgen.lost.regassets.PaletteRE;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,12 +65,43 @@ public final class PartUpdates {
         if (path == null) {
             return null;
         }
+        return readAsset(path, BuildingPartRE.CODEC).setRegistryName(id);
+    }
+
+    public PaletteRE readPalette(ResourceLocation id) throws IOException {
+        Path file = root.resolve(assetPath(id, CustomRegistries.PALETTE_REGISTRY_KEY.location()));
+        return Files.notExists(file) ? null : readAsset(file, PaletteRE.CODEC).setRegistryName(id);
+    }
+
+    public boolean hasPalettes() throws IOException {
+        Path data = root.resolve("data");
+        if (Files.notExists(data)) {
+            return false;
+        }
+        ResourceLocation registry = CustomRegistries.PALETTE_REGISTRY_KEY.location();
+        try (Stream<Path> namespaces = Files.list(data)) {
+            for (Path namespace : namespaces.toList()) {
+                Path palettes = namespace.resolve(registry.getNamespace()).resolve(registry.getPath());
+                if (Files.isDirectory(palettes)) {
+                    try (Stream<Path> files = Files.walk(palettes)) {
+                        if (files.anyMatch(path -> path.getFileName().toString().endsWith(".json") && Files.isRegularFile(path))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    private <T> T readAsset(Path path, Codec<T> codec) throws IOException {
         try (var reader = Files.newBufferedReader(path)) {
-            BuildingPartRE part = BuildingPartRE.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader))
+            return codec.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader))
                     .getOrThrow(false, error -> { throw new IllegalArgumentException(error); });
-            return part.setRegistryName(id);
         } catch (RuntimeException e) {
-            throw new IOException("Invalid part in " + root.relativize(path) + ": " + e.getMessage(), e);
+            throw new IOException("Invalid asset in " + root.relativize(path) + ": " + e.getMessage(), e);
         }
     }
 
@@ -88,14 +122,18 @@ public final class PartUpdates {
     }
 
     public void write(ResourceLocation id, BuildingPartRE part) throws IOException {
-        writePart(root.resolve(assetPath(id)), part);
+        writeAsset(root.resolve(assetPath(id)), BuildingPartRE.CODEC, part);
+    }
+
+    public void writePalette(ResourceLocation id, PaletteRE palette) throws IOException {
+        writeAsset(root.resolve(assetPath(id, CustomRegistries.PALETTE_REGISTRY_KEY.location())), PaletteRE.CODEC, palette);
     }
 
     public Path writeAlternatives(ResourceLocation id, List<BuildingPartRE> parts) throws IOException {
         Path directory = Files.createTempDirectory(Files.createDirectories(root.resolve("variants")), "edit-");
         Path asset = assetPath(id);
         for (int i = 0; i < parts.size(); i++) {
-            writePart(directory.resolve(Integer.toString(i + 1)).resolve(asset), parts.get(i));
+            writeAsset(directory.resolve(Integer.toString(i + 1)).resolve(asset), BuildingPartRE.CODEC, parts.get(i));
         }
         return directory;
     }
@@ -142,6 +180,10 @@ public final class PartUpdates {
     }
 
     private static Path assetPath(ResourceLocation id) {
+        return assetPath(id, CustomRegistries.PART_REGISTRY_KEY.location());
+    }
+
+    private static Path assetPath(ResourceLocation id, ResourceLocation registry) {
         String path = id.getPath();
         for (String segment : path.split("/", -1)) {
             if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
@@ -151,13 +193,12 @@ public final class PartUpdates {
         if (id.getNamespace().equals(".") || id.getNamespace().equals("..")) {
             throw new IllegalArgumentException("invalid datapack namespace");
         }
-        ResourceLocation registry = CustomRegistries.PART_REGISTRY_KEY.location();
         return Path.of("data", id.getNamespace(), registry.getNamespace(), registry.getPath(), path + ".json");
     }
 
-    private static void writePart(Path file, BuildingPartRE part) throws IOException {
-        var json = BuildingPartRE.CODEC.encodeStart(JsonOps.INSTANCE, part).result()
-                .orElseThrow(() -> new IllegalStateException("part could not be encoded"));
+    private static <T> void writeAsset(Path file, Codec<T> codec, T asset) throws IOException {
+        var json = codec.encodeStart(JsonOps.INSTANCE, asset).result()
+                .orElseThrow(() -> new IllegalStateException("asset could not be encoded"));
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), "part-", ".tmp");
         try {

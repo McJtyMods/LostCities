@@ -244,7 +244,19 @@ public class BuildingInfo implements ILostChunkInfo {
             String name = getCityStyle().getStyle();
             style = AssetRegistries.STYLES.getOrThrow(provider.getWorld(), name);
         }
-        palette = style.getRandomPalette(provider, rand);
+        palette = provider.getProfile().EDITMODE ? style.getRandomEditPalette(provider, rand) : style.getRandomPalette(provider, rand);
+    }
+
+    public List<Palette> getSelectedStylePalettes() {
+        return palette instanceof Style.SelectedPalette selected ? selected.sources() : List.of();
+    }
+
+    @Nullable
+    public ILostCityBuilding getPaletteBuilding() {
+        if (multiBuildingPos.isMulti() && !multiBuildingPos.isTopLeft()) {
+            return calculateTopLeft().getPaletteBuilding();
+        }
+        return hasBuilding ? buildingType : null;
     }
 
     @Nullable

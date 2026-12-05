@@ -83,6 +83,10 @@ public class Building implements ILostCityBuilding {
         return result;
     }
 
+    public String getRefPaletteName() {
+        return refPaletteName;
+    }
+
     public void readParts(List<Pair<Predicate<ConditionContext>, String>> p, List<PartRef> partRefs) {
         p.clear();
         if (partRefs == null) {

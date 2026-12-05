@@ -69,7 +69,7 @@ public class ForgeEventHandlers {
 
     @SubscribeEvent
     public void commandRegister(RegisterCommandsEvent event) {
-        ModCommands.register(event.getDispatcher());
+        ModCommands.register(event.getDispatcher(), event.getBuildContext());
     }
 
     @SubscribeEvent
