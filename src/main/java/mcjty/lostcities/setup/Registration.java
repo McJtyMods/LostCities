@@ -5,6 +5,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import mcjty.lostcities.LostCities;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.worldgen.LostCityFeature;
 import mcjty.lostcities.worldgen.LostCitySphereFeature;
 import net.minecraft.core.registries.Registries;
@@ -29,6 +30,11 @@ public class Registration {
     private static final MapCodec<Boolean> BOOLEAN_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Codec.BOOL.fieldOf("value").forGetter(b -> b)
     ).apply(instance, (value) -> value));
+
+    public static final Supplier<AttachmentType<ChunkPartData>> CHUNK_PART_DATA = ATTACHMENT_TYPES.register("part_updates",
+            () -> AttachmentType.<ChunkPartData>builder(() -> {
+                throw new IllegalStateException("Chunk part data must be captured during generation");
+            }).serialize(ChunkPartData.CODEC.fieldOf("snapshot")).build());
 
     public static final Supplier<AttachmentType<Boolean>> ATTACHMENT_TYPE_SPAWNSET = ATTACHMENT_TYPES.register("spawnset", () -> AttachmentType.builder(() -> false)
             .serialize(BOOLEAN_CODEC)
