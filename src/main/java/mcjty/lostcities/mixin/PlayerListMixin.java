@@ -1,6 +1,7 @@
 package mcjty.lostcities.mixin;
 
 import mcjty.lostcities.setup.CavernSpawn;
+import mcjty.lostcities.setup.SphereSpawn;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,9 +18,12 @@ import java.util.Optional;
 public abstract class PlayerListMixin {
 
     @Inject(method = "load", at = @At("RETURN"))
-    private void lostcities$useCavernSpawn(ServerPlayer player, CallbackInfoReturnable<Optional<CompoundTag>> callback) {
+    private void lostcities$useExactWorldSpawn(ServerPlayer player, CallbackInfoReturnable<Optional<CompoundTag>> callback) {
         if (callback.getReturnValue().isEmpty()) {
-            BlockPos spawn = CavernSpawn.resolveWorldSpawn(player.serverLevel());
+            BlockPos spawn = SphereSpawn.resolveWorldSpawn(player.serverLevel());
+            if (spawn == null) {
+                spawn = CavernSpawn.resolveWorldSpawn(player.serverLevel());
+            }
             if (spawn != null) {
                 player.moveTo(Vec3.atBottomCenterOf(spawn), player.getYRot(), player.getXRot());
             }

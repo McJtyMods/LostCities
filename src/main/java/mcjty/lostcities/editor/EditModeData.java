@@ -29,8 +29,11 @@ public class EditModeData extends SavedData {
 
     @Nonnull
     public static EditModeData getData() {
-        ServerLevel overworld = WorldTools.getOverworld();
-        DimensionDataStorage storage = overworld.getDataStorage();
+        return getData(WorldTools.getOverworld());
+    }
+
+    public static EditModeData getData(ServerLevel level) {
+        DimensionDataStorage storage = level.getServer().overworld().getDataStorage();
         return storage.computeIfAbsent(new Factory<>(EditModeData::new, (compoundTag, provider) -> new EditModeData(compoundTag)), NAME);
     }
 
@@ -47,13 +50,19 @@ public class EditModeData extends SavedData {
             ChunkCoord pos = new ChunkCoord(level, chunkX, chunkZ);
             String part = pdTag.getString("part");
             int y = pdTag.getInt("y");
-            addPartData(pos, y, part);
+            partData.computeIfAbsent(pos, p -> new ArrayList<>()).add(new PartData(part, y));
         }
     }
 
-    public void addPartData(ChunkCoord pos, int y, String partName) {
-        partData.computeIfAbsent(pos, p -> new ArrayList<>()).add(new PartData(partName, y));
-        setDirty();
+    public void recordParts(ChunkCoord pos, List<PartData> parts) {
+        if (parts.isEmpty()) {
+            if (partData.remove(pos) != null) {
+                setDirty();
+            }
+        } else {
+            partData.put(pos, parts);
+            setDirty();
+        }
     }
 
     public List<PartData> getPartData(ChunkCoord pos) {

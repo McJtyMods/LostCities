@@ -119,6 +119,15 @@ public class Palette implements ILostCityAsset {
     }
 
     public record Info(String mobId, String loot, boolean isTorch, CompoundTag tag) {
+
+        public boolean hasPlacementHook() {
+            return isTorch || loot != null && !loot.isEmpty() || mobId != null && !mobId.isEmpty();
+        }
+
+        public CompoundTag blockEntityTag() {
+            return hasPlacementHook() ? null : tag;
+        }
+
         public boolean isSpecial() {
             return mobId != null || loot != null || isTorch || tag != null;
         }

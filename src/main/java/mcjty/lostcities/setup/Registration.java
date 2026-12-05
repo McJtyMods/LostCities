@@ -3,6 +3,7 @@ package mcjty.lostcities.setup;
 
 import com.mojang.serialization.Codec;
 import mcjty.lostcities.LostCities;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.worldgen.LostCityFeature;
 import mcjty.lostcities.worldgen.LostCitySphereFeature;
 import net.minecraft.core.registries.Registries;
@@ -23,6 +24,11 @@ public class Registration {
 
     public static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, LostCities.MODID);
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, LostCities.MODID);
+
+    public static final Supplier<AttachmentType<ChunkPartData>> CHUNK_PART_DATA = ATTACHMENT_TYPES.register("part_updates",
+            () -> AttachmentType.<ChunkPartData>builder(() -> {
+                throw new IllegalStateException("Chunk part data must be captured during generation");
+            }).serialize(ChunkPartData.CODEC).build());
 
     public static final Supplier<AttachmentType<Boolean>> ATTACHMENT_TYPE_SPAWNSET = ATTACHMENT_TYPES.register("spawnset", () -> AttachmentType.builder(() -> false)
             .serialize(Codec.BOOL)

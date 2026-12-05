@@ -4,6 +4,7 @@ import mcjty.lostcities.LostCities;
 import mcjty.lostcities.api.LostChunkCharacteristics;
 import mcjty.lostcities.commands.ModCommands;
 import mcjty.lostcities.config.LostCityProfile;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.varia.ChunkCoord;
 import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.varia.CustomTeleporter;
@@ -36,13 +37,16 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -62,7 +66,7 @@ public class ForgeEventHandlers {
 
     @SubscribeEvent
     public void commandRegister(RegisterCommandsEvent event) {
-        ModCommands.register(event.getDispatcher());
+        ModCommands.register(event.getDispatcher(), event.getBuildContext());
     }
 
     @SubscribeEvent
@@ -91,7 +95,10 @@ public class ForgeEventHandlers {
                     && transition.newLevel().getServer().getLevel(player.getRespawnDimension()) != null)) {
             return;
         }
-        BlockPos spawn = CavernSpawn.resolveWorldSpawn(transition.newLevel());
+        BlockPos spawn = SphereSpawn.resolveWorldSpawn(transition.newLevel());
+        if (spawn == null) {
+            spawn = CavernSpawn.resolveWorldSpawn(transition.newLevel());
+        }
         if (spawn != null) {
             event.setDimensionTransition(new DimensionTransition(transition.newLevel(), Vec3.atBottomCenterOf(spawn),
                     transition.speed(), transition.yRot(), transition.xRot(),
@@ -104,6 +111,13 @@ public class ForgeEventHandlers {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             AssetRegistries.load(serverLevel);
             GlobalTodo.get(event.getLevel()).executeAndClearTodo(serverLevel);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onChunkLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel && event.getChunk() instanceof LevelChunk chunk) {
+            ChunkPartData.onChunkLoad(chunk);
         }
     }
 
@@ -414,6 +428,10 @@ public class ForgeEventHandlers {
         LostCityProfile profile = BuildingInfo.getProfile(coord, provider);
         if (provider.getProfile().isCavern()) {
             return CavernSpawn.findInColumn(world, x, z, profile.GROUNDLEVEL - 5, false);
+        }
+        if (SphereSpawn.usesInterior(provider.getProfile())) {
+            CitySphere sphere = CitySphere.getCitySphere(coord, provider);
+            return SphereSpawn.findInColumn(world, sphere, x, z, profile.GROUNDLEVEL - 5);
         }
         for (int y = profile.GROUNDLEVEL-5 ; y < 125 ; y++) {
             BlockPos pos = new BlockPos(x, y, z);

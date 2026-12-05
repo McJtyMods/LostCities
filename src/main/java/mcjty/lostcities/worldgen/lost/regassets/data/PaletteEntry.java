@@ -1,19 +1,29 @@
 package mcjty.lostcities.worldgen.lost.regassets.data;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * An entry in a palette
  */
 public class PaletteEntry {
+
+    private static final Codec<CompoundTag> SNBT = Codec.STRING.comapFlatMap(PaletteEntry::parseTag, CompoundTag::getAsString);
+    private static final Codec<CompoundTag> TAG_CODEC = Codec.either(CompoundTag.CODEC, SNBT).xmap(
+            value -> value.map(Function.identity(), Function.identity()), PaletteEntry::encodeTag);
 
     public static final Codec<PaletteEntry> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
@@ -26,7 +36,7 @@ public class PaletteEntry {
                     Codec.STRING.optionalFieldOf("mob").forGetter(l -> Optional.ofNullable(l.getMob())),
                     Codec.STRING.optionalFieldOf("loot").forGetter(l -> Optional.ofNullable(l.getLoot())),
                     Codec.BOOL.optionalFieldOf("torch").forGetter(l -> Optional.ofNullable(l.getTorch())),
-                    CompoundTag.CODEC.optionalFieldOf("tag").forGetter(l -> Optional.ofNullable(l.getTag()))
+                    TAG_CODEC.optionalFieldOf("tag").forGetter(l -> Optional.ofNullable(l.getTag()))
             ).apply(instance, PaletteEntry::new));
 
     // Used for reducing the memory usage when stored in the game client, we shouldn't even have duplicate pools as they're very expensive - Quan
@@ -43,6 +53,21 @@ public class PaletteEntry {
     private String loot;
     private Boolean torch;
     private CompoundTag tag;
+
+    private static DataResult<CompoundTag> parseTag(String value) {
+        try {
+            return DataResult.success(TagParser.parseTag(value));
+        } catch (CommandSyntaxException e) {
+            return DataResult.error(e::getMessage);
+        }
+    }
+
+    private static Either<CompoundTag, CompoundTag> encodeTag(CompoundTag tag) {
+        // JSON can narrow numbers and turn typed arrays into lists. Use SNBT when that loses information.
+        boolean lossless = CompoundTag.CODEC.encodeStart(JsonOps.INSTANCE, tag)
+                .flatMap(json -> CompoundTag.CODEC.parse(JsonOps.INSTANCE, json)).result().filter(tag::equals).isPresent();
+        return lossless ? Either.left(tag) : Either.right(tag);
+    }
 
     public PaletteEntry() {
     }

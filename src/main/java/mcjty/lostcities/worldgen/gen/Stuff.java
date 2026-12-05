@@ -1,10 +1,12 @@
 package mcjty.lostcities.worldgen.gen;
 
+import mcjty.lostcities.LostCities;
 import mcjty.lostcities.worldgen.ChunkDriver;
 import mcjty.lostcities.worldgen.LostCityTerrainFeature;
 import mcjty.lostcities.worldgen.lost.BiomeInfo;
 import mcjty.lostcities.worldgen.lost.BuildingInfo;
 import mcjty.lostcities.worldgen.lost.cityassets.AssetRegistries;
+import mcjty.lostcities.worldgen.lost.cityassets.CityStyle;
 import mcjty.lostcities.worldgen.lost.cityassets.CompiledPalette;
 import mcjty.lostcities.worldgen.lost.cityassets.StuffObject;
 import mcjty.lostcities.worldgen.lost.regassets.StuffSettingsRE;
@@ -23,7 +25,8 @@ public class Stuff {
         feature.getRandom().setSeed(info.coord.chunkX() * 2570174657L + info.coord.chunkZ() * 101754695981L);
         BiomeInfo biome = BiomeInfo.getBiomeInfo(feature.provider, info.coord);
         CompiledPalette palette = info.getCompiledPalette();
-        for (String tag : info.getCityStyle().getStuffTags()) {
+        CityStyle cityStyle = info.getCityStyle();
+        for (String tag : cityStyle.getStuffTags()) {
             List<StuffObject> stuffs = AssetRegistries.STUFF_BY_TAG.get(tag);
             if (stuffs != null) {
                 for (StuffObject stuff : stuffs) {
@@ -33,7 +36,7 @@ public class Stuff {
                         ResourceLocationMatcher buildingMatcher = settings.getBuildingMatcher();
                         if (buildingMatcher.isAny() || buildingMatcher.test(info.buildingType.getId())) {
                             if (settings.getBiomeMatcher().test(biome.getMainBiome())) {
-                                actuallyGenerateStuff(feature, info, settings, palette, inBuilding == Boolean.TRUE);
+                                actuallyGenerateStuff(feature, info, cityStyle, stuff, palette, inBuilding);
                             }
                         }
                     }
@@ -49,7 +52,20 @@ public class Stuff {
         return matcher.test(driver.getBlock(x, y, z));
     }
 
-    private static void actuallyGenerateStuff(LostCityTerrainFeature feature, BuildingInfo info, StuffSettingsRE settings, CompiledPalette palette, boolean inBuilding) {
+    private static void actuallyGenerateStuff(LostCityTerrainFeature feature, BuildingInfo info, CityStyle cityStyle, StuffObject stuff, CompiledPalette palette, boolean inBuilding) {
+        StuffSettingsRE settings = stuff.getSettings();
+        String blocks = settings.getColumn();
+        for (int i = 0; i < blocks.length(); i++) {
+            char symbol = blocks.charAt(i);
+            if (!palette.isDefined(symbol)) {
+                if (stuff.markMissingPaletteSymbol(cityStyle.getId(), symbol)) {
+                    LostCities.LOGGER.warn("Skipping Lost Cities decoration {} with undefined palette character '{}' in city style {} at {} chunk [{}, {}]",
+                            stuff.getId(), symbol, cityStyle.getId(), info.coord.dimension().location(), info.coord.chunkX(), info.coord.chunkZ());
+                }
+                return;
+            }
+        }
+
         ChunkDriver driver = feature.getDriver();
         WorldGenLevel level = info.provider.getWorld();
         int attempts = settings.getAttempts();
@@ -77,7 +93,6 @@ public class Stuff {
                 int x = rand.nextInt(16);
                 int y = rand.nextInt(maxheight - minheight) + minheight;
                 int z = rand.nextInt(16);
-                String blocks = settings.getColumn();
                 if (testBlock(driver, settings.getBlockMatcher(), x, y-1, z) && testBlock(driver, settings.getUpperBlockMatcher(), x, y + blocks.length(), z)) {
                     Boolean isSeesky = settings.isSeesky();
                     if (isSeesky == null || isSeesky == level.canSeeSky(info.getRelativePos(x, y, z))) {

@@ -56,25 +56,26 @@ public class Config {
     public static final ModConfigSpec.BooleanValue OPTIMIZED_HEIGHTMAP;
     public static final ModConfigSpec.IntValue HEIGHT_SAMPLE_SIZE;
 
-    public static void reset() {
+    public static synchronized void reset() {
         profileFromClient = null;
         jsonFromClient = null;
         dimensionProfileCache = null;
     }
 
-    public static void resetProfileCache() {
+    public static synchronized void resetProfileCache() {
         dimensionProfileCache = null;
     }
 
     // @todo BAD
-    public static void registerLostCityDimension(ServerLevel level, ResourceKey<Level> type, String profile) {
+    public static synchronized void registerLostCityDimension(ServerLevel level, ResourceKey<Level> type, String profile) {
         String profileForDimension = getProfileForDimension(level, type);
         if (profileForDimension == null) {
             dimensionProfileCache.put(type, profile);
         }
     }
 
-    public static String getProfileForDimension(ServerLevel level, ResourceKey<Level> type) {
+    // Spawn selection and worldgen workers must see the same fully initialized profile map.
+    public static synchronized String getProfileForDimension(ServerLevel level, ResourceKey<Level> type) {
         if (dimensionProfileCache == null) {
             dimensionProfileCache = new HashMap<>();
             for (String dp : DIMENSION_PROFILES.get()) {
