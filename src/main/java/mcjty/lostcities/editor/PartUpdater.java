@@ -15,6 +15,7 @@ import mcjty.lostcities.worldgen.lost.regassets.data.DataTools;
 import mcjty.lostcities.worldgen.lost.regassets.data.PaletteEntry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -31,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -101,8 +103,8 @@ public final class PartUpdater {
             }
         }
 
-        Map<BlockState, Character> additions = new LinkedHashMap<>();
-        Map<ChunkPartData.Placement, Map<BlockState, List<Character>>> symbols = new HashMap<>();
+        Map<ChunkPartData.Material, Character> additions = new LinkedHashMap<>();
+        Map<ChunkPartData.Placement, Map<ChunkPartData.Material, List<Character>>> symbols = new HashMap<>();
         Map<Occurrence, Map<Integer, Character>> occurrences = new LinkedHashMap<>();
         for (ChunkPartData.Cell cell : changes) {
             ChunkPartData.Placement placement = cell.placement();
@@ -113,8 +115,16 @@ public final class PartUpdater {
             int sliceSize = part.getXSize() * part.getZSize();
             int y = cell.sourceIndex() / sliceSize;
             char initial = sourceSymbol(original, cell.sourceIndex());
-            Map<BlockState, List<Character>> reversePalette = symbols.computeIfAbsent(placement,
-                    key -> reversePalette(palettes.get(paletteCoord(level, key)), feature, key));
+            CompiledPalette palette = palettes.get(paletteCoord(level, placement));
+            if (cell.compareTemplateData()) {
+                var info = palette.getInfo(initial);
+                if (BlockEntityTemplate.hasGenerationHook(info) || Objects.equals(cell.blockEntity(),
+                        BlockEntityTemplate.expected(cell.current(), BlockEntityTemplate.payload(info)))) {
+                    continue;
+                }
+            }
+            Map<ChunkPartData.Material, List<Character>> reversePalette = symbols.computeIfAbsent(placement,
+                    key -> reversePalette(palette, feature, key));
             BlockState desired = cell.current();
             if (desired.isAir()) {
                 desired = switch (placement.mode()) {
@@ -123,10 +133,10 @@ public final class PartUpdater {
                     case BRIDGE, SUPPORT, SCATTERED_SUPPORT -> Blocks.AIR.defaultBlockState();
                 };
             }
-            Character symbol = findSymbol(reversePalette, desired, initial);
+            Character symbol = findSymbol(reversePalette, new ChunkPartData.Material(desired, cell.blockEntity()), initial);
             if (symbol == null) {
                 BlockState state = untransform(feature, placement, desired);
-                symbol = additions.computeIfAbsent(state, s -> allocateSymbol(used));
+                symbol = additions.computeIfAbsent(new ChunkPartData.Material(state, cell.blockEntity()), s -> allocateSymbol(used));
             }
 
             Occurrence occurrence = new Occurrence(placement, cell.worldY() - y);
@@ -166,18 +176,23 @@ public final class PartUpdater {
         return used;
     }
 
-    private static Map<BlockState, List<Character>> reversePalette(CompiledPalette palette, LostCityTerrainFeature feature,
+    private static Map<ChunkPartData.Material, List<Character>> reversePalette(CompiledPalette palette, LostCityTerrainFeature feature,
                                                                  ChunkPartData.Placement placement) {
-        Map<BlockState, List<Character>> symbols = new HashMap<>();
+        Map<ChunkPartData.Material, List<Character>> symbols = new HashMap<>();
         List<Character> characters = palette.getCharacters().stream().sorted(Comparator.reverseOrder()).toList();
         for (char symbol : characters) {
             Set<BlockState> states = palette.getAll(symbol);
             if (states.size() == 1) {
                 BlockState state = transform(feature, placement, states.iterator().next());
                 if (symbol != ' ' || state.isAir()) {
-                    List<Character> candidates = symbols.computeIfAbsent(state, s -> new ArrayList<>());
+                    var info = palette.getInfo(symbol);
+                    if (state.hasBlockEntity() && BlockEntityTemplate.hasGenerationHook(info)) {
+                        continue;
+                    }
+                    CompoundTag tag = BlockEntityTemplate.expected(state, BlockEntityTemplate.payload(info));
+                    List<Character> candidates = symbols.computeIfAbsent(new ChunkPartData.Material(state, tag), s -> new ArrayList<>());
                     // Special entries may run generation hooks, so prefer a plain mapping.
-                    if (palette.getInfo(symbol) == null) {
+                    if (info == null) {
                         candidates.add(0, symbol);
                     } else {
                         candidates.add(symbol);
@@ -188,7 +203,7 @@ public final class PartUpdater {
         return symbols;
     }
 
-    private static Character findSymbol(Map<BlockState, List<Character>> palette, BlockState desired, char initial) {
+    private static Character findSymbol(Map<ChunkPartData.Material, List<Character>> palette, ChunkPartData.Material desired, char initial) {
         List<Character> candidates = palette.getOrDefault(desired, List.of());
         if (candidates.contains(initial)) {
             return initial;
@@ -249,13 +264,14 @@ public final class PartUpdater {
     }
 
     private static BuildingPartRE replace(BuildingPartRE original, PaletteRE local, Map<Integer, Character> edits,
-                                          Map<BlockState, Character> additions) {
+                                          Map<ChunkPartData.Material, Character> additions) {
         Set<Character> chosen = new HashSet<>(edits.values());
         List<PaletteEntry> newEntries = new ArrayList<>();
-        additions.forEach((state, symbol) -> {
+        additions.forEach((material, symbol) -> {
             if (chosen.contains(symbol)) {
-                newEntries.add(new PaletteEntry(symbol.toString(), Optional.of(Tools.stateToString(state)), Optional.empty(),
-                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                newEntries.add(new PaletteEntry(symbol.toString(), Optional.of(Tools.stateToString(material.state())), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.ofNullable(material.blockEntity())));
             }
         });
         if (newEntries.isEmpty()) {

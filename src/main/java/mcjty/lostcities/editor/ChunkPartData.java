@@ -21,14 +21,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 
-/** Placement and original block states used by the chunk editor. */
+/** Placement and original block data used by the chunk editor. */
 public final class ChunkPartData {
 
     private static final String TAG = "lostcities:part_updates";
@@ -69,16 +71,31 @@ public final class ChunkPartData {
         }
     }
 
-    public record Cell(Placement placement, int sourceIndex, int worldY, BlockState current) {
+    record Material(BlockState state, @Nullable CompoundTag blockEntity) {
+    }
+
+    record Cell(Placement placement, int sourceIndex, int worldY, BlockState current, @Nullable CompoundTag blockEntity,
+                boolean compareTemplateData) {
     }
 
     @FunctionalInterface
     interface Preview {
 
-        BlockState state(Placement placement, int sourceIndex, BlockPos pos, BlockState original, BlockState previous);
+        Material material(Placement placement, int sourceIndex, BlockPos pos, Material original, Material previous);
     }
 
-    private record Baseline(ListTag palette, int[] states) {
+    @FunctionalInterface
+    interface OriginalBlockEntity {
+
+        @Nullable CompoundTag data(Placement placement, int sourceIndex, BlockState state);
+    }
+
+    private record Baseline(ListTag palette, int[] states, @Nullable Int2ObjectMap<CompoundTag> blockEntities) {
+
+        @Nullable
+        private CompoundTag blockEntity(int index) {
+            return blockEntities == null ? null : blockEntities.get(index);
+        }
     }
 
     private final List<Placement> placements;
@@ -101,10 +118,11 @@ public final class ChunkPartData {
         placements = List.copyOf(parts);
         cells = tag.getIntArray("cells");
         if (tag.contains("baseline", Tag.TAG_INT_ARRAY)) {
-            baseline = new Baseline(tag.getList("states", Tag.TAG_COMPOUND), tag.getIntArray("baseline"));
+            baseline = new Baseline(tag.getList("states", Tag.TAG_COMPOUND), tag.getIntArray("baseline"), loadBlockEntities(tag, "blockEntities"));
         }
         if (tag.contains("preview", Tag.TAG_INT_ARRAY)) {
-            preview = new Baseline(tag.getList("previewStates", Tag.TAG_COMPOUND), tag.getIntArray("preview"));
+            preview = new Baseline(tag.getList("previewStates", Tag.TAG_COMPOUND), tag.getIntArray("preview"),
+                    loadBlockEntities(tag, "previewBlockEntities"));
         }
     }
 
@@ -118,11 +136,13 @@ public final class ChunkPartData {
         if (snapshot != null) {
             tag.put("states", snapshot.palette());
             tag.putIntArray("baseline", snapshot.states());
+            saveBlockEntities(tag, "blockEntities", snapshot.blockEntities());
         }
         Baseline applied = preview;
         if (applied != null) {
             tag.put("previewStates", applied.palette());
             tag.putIntArray("preview", applied.states());
+            saveBlockEntities(tag, "previewBlockEntities", applied.blockEntities());
         }
         return tag;
     }
@@ -173,25 +193,37 @@ public final class ChunkPartData {
         Map<BlockState, Integer> indices = new IdentityHashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int[] states = new int[cells.length / 3];
+        Int2ObjectMap<CompoundTag> blockEntities = new Int2ObjectOpenHashMap<>();
         for (int i = 0; i < states.length; i++) {
             setPosition(chunk, pos, cells[i * 3]);
-            states[i] = indexState(palette, indices, chunk.getBlockState(pos));
+            BlockState state = chunk.getBlockState(pos);
+            states[i] = indexState(palette, indices, state);
+            CompoundTag entity = BlockEntityTemplate.capture(chunk, pos, state);
+            if (entity != null) {
+                blockEntities.put(i, entity);
+            }
         }
-        baseline = new Baseline(palette, states);
+        baseline = new Baseline(palette, states, blockEntities);
     }
 
     List<Cell> findChanges(LevelChunk chunk, HolderGetter<Block> blocks) {
         List<BlockState> palette = decodePalette(baseline, blocks);
-        Int2ObjectMap<BlockState> applied = appliedPreview(blocks);
+        Int2ObjectMap<Material> applied = appliedPreview(blocks);
         List<Cell> changes = new ArrayList<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < baseline.states().length; i++) {
             int offset = i * 3;
             setPosition(chunk, pos, cells[offset]);
             BlockState current = chunk.getBlockState(pos);
-            BlockState expected = applied.getOrDefault(i, palette.get(baseline.states()[i]));
-            if (!sameState(current, expected)) {
-                changes.add(new Cell(placements.get(cells[offset + 1]), cells[offset + 2], pos.getY(), current));
+            Material previewed = applied.get(i);
+            Baseline snapshot = previewed == null ? baseline : preview;
+            BlockState expected = previewed == null ? palette.get(baseline.states()[i]) : previewed.state();
+            CompoundTag entity = BlockEntityTemplate.capture(chunk, pos, current);
+            boolean stateChanged = !sameState(current, expected);
+            // Older edit worlds have block states only. Compare their existing entities with the authored entry on export.
+            boolean compareTemplateData = !stateChanged && current.hasBlockEntity() && snapshot.blockEntities() == null;
+            if (stateChanged || compareTemplateData || !Objects.equals(entity, snapshot.blockEntity(i))) {
+                changes.add(new Cell(placements.get(cells[offset + 1]), cells[offset + 2], pos.getY(), current, entity, compareTemplateData));
             }
         }
         return changes;
@@ -208,7 +240,7 @@ public final class ChunkPartData {
             int middle = (low + high) >>> 1;
             int offset = middle * 3;
             if (cells[offset] == packed) {
-                return new Cell(placements.get(cells[offset + 1]), cells[offset + 2], pos.getY(), chunk.getBlockState(pos));
+                return new Cell(placements.get(cells[offset + 1]), cells[offset + 2], pos.getY(), chunk.getBlockState(pos), null, false);
             }
             if (cells[offset] < packed) {
                 low = middle + 1;
@@ -223,25 +255,36 @@ public final class ChunkPartData {
         return preview != null;
     }
 
-    int repaint(LevelChunk chunk, boolean revert, Preview renderer) {
+    int repaint(LevelChunk chunk, OriginalBlockEntity legacyOriginal, @Nullable Preview renderer) {
+        boolean revert = renderer == null;
         ServerLevel level = (ServerLevel) chunk.getLevel();
         HolderGetter<Block> blocks = level.holderLookup(Registries.BLOCK);
         List<BlockState> palette = decodePalette(baseline, blocks);
-        Int2ObjectMap<BlockState> applied = appliedPreview(blocks);
-        Int2ObjectMap<BlockState> next = new Int2ObjectOpenHashMap<>();
-        Int2ObjectMap<BlockState> writes = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<Material> applied = appliedPreview(blocks);
+        Int2ObjectMap<Material> next = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<Material> writes = new Int2ObjectOpenHashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < baseline.states().length; i++) {
             int offset = i * 3;
             setPosition(chunk, pos, cells[offset]);
-            BlockState original = palette.get(baseline.states()[i]);
-            BlockState previous = applied.getOrDefault(i, original);
-            BlockState desired = revert ? original : renderer.state(placements.get(cells[offset + 1]), cells[offset + 2], pos, original, previous);
-            if (!sameState(original, desired)) {
+            BlockState originalState = palette.get(baseline.states()[i]);
+            Placement placement = placements.get(cells[offset + 1]);
+            int source = cells[offset + 2];
+            boolean legacyEntity = baseline.blockEntities() == null && originalState.hasBlockEntity();
+            CompoundTag originalData = legacyEntity ? legacyOriginal.data(placement, source, originalState) : baseline.blockEntity(i);
+            Material original = new Material(originalState, originalData);
+            Material previous = applied.getOrDefault(i, original);
+            Material desired = revert ? original : renderer.material(placement, source, pos, original, previous);
+            if (!sameMaterial(original, desired)) {
                 next.put(i, desired);
             }
-            if ((revert || !sameState(previous, desired)) && !sameState(chunk.getBlockState(pos), desired)) {
-                writes.put(i, desired);
+            if (revert || !sameMaterial(previous, desired)) {
+                BlockState current = chunk.getBlockState(pos);
+                boolean compareData = !legacyEntity || originalData != null || desired.blockEntity() != null;
+                if (!sameState(current, desired.state()) || compareData
+                        && !Objects.equals(BlockEntityTemplate.capture(chunk, pos, current), desired.blockEntity())) {
+                    writes.put(i, desired);
+                }
             }
         }
 
@@ -250,10 +293,19 @@ public final class ChunkPartData {
         Arrays.sort(pending);
         for (int index : pending) {
             setPosition(chunk, pos, cells[index * 3]);
-            BlockState desired = writes.get(index);
-            if (level.setBlock(pos, desired, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS)) {
+            Material desired = writes.get(index);
+            boolean wrote = !sameState(chunk.getBlockState(pos), desired.state())
+                    && level.setBlock(pos, desired.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+            BlockState placed = chunk.getBlockState(pos);
+            boolean success = sameState(placed, desired.state());
+            if (success && !Objects.equals(BlockEntityTemplate.capture(chunk, pos, placed), desired.blockEntity())) {
+                success = BlockEntityTemplate.restore(level, pos, placed, desired.blockEntity());
+                wrote |= success;
+            }
+            if (wrote) {
                 changed++;
-            } else if (!sameState(chunk.getBlockState(pos), desired)) {
+            }
+            if (!success) {
                 if (applied.containsKey(index)) {
                     next.put(index, applied.get(index));
                 } else {
@@ -268,34 +320,66 @@ public final class ChunkPartData {
         return changed;
     }
 
-    private void savePreview(Int2ObjectMap<BlockState> applied) {
+    private void savePreview(Int2ObjectMap<Material> applied) {
         if (applied.isEmpty()) {
             preview = null;
             return;
         }
         ListTag palette = new ListTag();
         Map<BlockState, Integer> indices = new IdentityHashMap<>();
+        Int2ObjectMap<CompoundTag> blockEntities = new Int2ObjectOpenHashMap<>();
         int[] states = new int[applied.size() * 2];
         int i = 0;
         int[] cells = applied.keySet().toIntArray();
         Arrays.sort(cells);
         for (int cell : cells) {
             states[i++] = cell;
-            states[i++] = indexState(palette, indices, applied.get(cell));
+            Material material = applied.get(cell);
+            states[i++] = indexState(palette, indices, material.state());
+            if (material.blockEntity() != null) {
+                blockEntities.put(cell, material.blockEntity());
+            }
         }
-        preview = new Baseline(palette, states);
+        preview = new Baseline(palette, states, blockEntities);
     }
 
-    private Int2ObjectMap<BlockState> appliedPreview(HolderGetter<Block> blocks) {
-        Int2ObjectMap<BlockState> applied = new Int2ObjectOpenHashMap<>();
+    private Int2ObjectMap<Material> appliedPreview(HolderGetter<Block> blocks) {
+        Int2ObjectMap<Material> applied = new Int2ObjectOpenHashMap<>();
         Baseline saved = preview;
         if (saved != null) {
             List<BlockState> palette = decodePalette(saved, blocks);
             for (int i = 0; i < saved.states().length; i += 2) {
-                applied.put(saved.states()[i], palette.get(saved.states()[i + 1]));
+                int cell = saved.states()[i];
+                applied.put(cell, new Material(palette.get(saved.states()[i + 1]), saved.blockEntity(cell)));
             }
         }
         return applied;
+    }
+
+    @Nullable
+    private static Int2ObjectMap<CompoundTag> loadBlockEntities(CompoundTag tag, String key) {
+        if (!tag.contains(key, Tag.TAG_LIST)) {
+            return null;
+        }
+        Int2ObjectMap<CompoundTag> entities = new Int2ObjectOpenHashMap<>();
+        for (Tag entry : tag.getList(key, Tag.TAG_COMPOUND)) {
+            CompoundTag indexed = (CompoundTag) entry;
+            entities.put(indexed.getInt("cell"), indexed.getCompound("data"));
+        }
+        return entities;
+    }
+
+    private static void saveBlockEntities(CompoundTag tag, String key, @Nullable Int2ObjectMap<CompoundTag> entities) {
+        if (entities != null) {
+            ListTag list = new ListTag();
+            for (var entry : entities.int2ObjectEntrySet()) {
+                CompoundTag indexed = new CompoundTag();
+                indexed.putInt("cell", entry.getIntKey());
+                indexed.put("data", entry.getValue());
+                list.add(indexed);
+            }
+            tag.put(key, list);
+        }
     }
 
     private static List<BlockState> decodePalette(Baseline snapshot, HolderGetter<Block> blocks) {
@@ -316,6 +400,10 @@ public final class ChunkPartData {
 
     private static boolean sameState(BlockState first, BlockState second) {
         return first == second || first.isAir() && second.isAir();
+    }
+
+    private static boolean sameMaterial(Material first, Material second) {
+        return sameState(first.state(), second.state()) && Objects.equals(first.blockEntity(), second.blockEntity());
     }
 
     private static void setPosition(LevelChunk chunk, BlockPos.MutableBlockPos pos, int packed) {

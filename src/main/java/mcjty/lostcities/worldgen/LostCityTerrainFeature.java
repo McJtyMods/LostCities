@@ -90,7 +90,7 @@ public class LostCityTerrainFeature {
     private final TimedCache<ChunkCoord, ChunkHeightmap> cachedHeightmaps = new TimedCache<>(Config.CACHE_CLEANUP_SECONDS::get);
     private final ConcurrentMap<ChunkCoord, CompletableFuture<ChunkHeightmap>> pendingHeightmapSamples = new ConcurrentHashMap<>();
     private final Statistics statistics = new Statistics();
-    private final Map<Block, BlockEntityType> typeCache = new ConcurrentHashMap<>();
+    private final Map<Block, BlockEntityType<?>> typeCache = new ConcurrentHashMap<>();
 
     public LostCityTerrainFeature(IDimensionInfo provider, LostCityProfile profile, RandomSource rand) {
         this.provider = provider;
@@ -1874,7 +1874,7 @@ public class LostCityTerrainFeature {
                                 } else if (inf.mobId() != null && !inf.mobId().isEmpty()) {
                                     b = handleSpawner(info, part, oy, provider.getWorld(), rx, rz, y, b, inf);
                                 } else if (inf.tag() != null) {
-                                    b = handleBlockEntity(info, oy, provider.getWorld(), rx, rz, y, b, inf);
+                                    placePartBlockEntity(b, inf);
                                 }
                             } else if (getStatesNeedingPoiUpdate().contains(b)) {
                                 // If this block has POI data we need to delay setting it
@@ -1915,7 +1915,7 @@ public class LostCityTerrainFeature {
         return compiledPalette;
     }
 
-    private BlockEntityType getTypeForBlock(BlockState state) {
+    private BlockEntityType<?> getTypeForBlock(BlockState state) {
         return typeCache.computeIfAbsent(state.getBlock(), block -> {
             for (BlockEntityType<?> type : ForgeRegistries.BLOCK_ENTITY_TYPES.getValues()) {
                 if (type.isValid(state)) {
@@ -1926,27 +1926,32 @@ public class LostCityTerrainFeature {
         });
     }
 
-    private BlockState handleBlockEntity(BuildingInfo info, int oy, WorldGenLevel world, int rx, int rz, int y, BlockState b, Palette.Info inf) {
-        BlockPos pos = info.getRelativePos(rx, oy + y, rz);
-        BlockEntityType type = getTypeForBlock(b);
-        if (type == null) {
-            ModSetup.getLogger().warn("Error getting type for block: " + b.getBlock());
-            return b;
+    public void placePartBlockEntity(BlockState state, Palette.Info entry) {
+        CompoundTag payload = entry == null ? null : entry.blockEntityTag();
+        if (payload == null) {
+            return;
         }
-        CompoundTag tag = inf.tag().copy();
+        BlockEntityType<?> type = getTypeForBlock(state);
+        if (type == null) {
+            ModSetup.getLogger().warn("Error getting type for block: " + state.getBlock());
+            return;
+        }
+        BlockPos pos = getDriver().getCurrentCopy();
+        CompoundTag tag = payload.copy();
         tag.putInt("x", pos.getX());
         tag.putInt("y", pos.getY());
         tag.putInt("z", pos.getZ());
         tag.putString("id", ForgeRegistries.BLOCK_ENTITY_TYPES.getKey(type).toString());
+        WorldGenLevel world = provider.getWorld();
         world.getChunk(pos).setBlockEntityNbt(tag);
-        if (b.getBlock() == Blocks.COMMAND_BLOCK) {
-            info.addPostTodo(pos, () -> {
-                WorldGenLevel inWorld = info.provider.getWorld();
+        if (state.getBlock() == Blocks.COMMAND_BLOCK) {
+            BuildingInfo placedIn = BuildingInfo.getBuildingInfo(new ChunkCoord(provider.getType(), pos.getX() >> 4, pos.getZ() >> 4), provider);
+            placedIn.addPostTodo(pos, () -> {
+                WorldGenLevel inWorld = provider.getWorld();
                 ((ServerChunkCache) inWorld.getChunkSource()).blockChanged(pos);
-                inWorld.scheduleTick(pos, b.getBlock(), 1);
+                inWorld.scheduleTick(pos, state.getBlock(), 1);
             });
         }
-        return b;
     }
 
     private BlockState handleSpawner(BuildingInfo info, IBuildingPart part, int oy, WorldGenLevel world, int rx, int rz, int y, BlockState b, Palette.Info inf) {

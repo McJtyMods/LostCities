@@ -90,7 +90,7 @@ public final class CommandUpdate {
             return 0;
         }
         try {
-            PartPreview.RevertResult result = PartPreview.revert(edit.chunk(), edit.data());
+            PartPreview.RevertResult result = PartPreview.revert(edit.chunk(), edit.data(), edit.dimension());
             source.sendSuccess(() -> ComponentFactory.literal("Restored " + result.blocks() + " block(s) in this chunk."), false);
             if (result.files() > 0) {
                 source.sendSuccess(() -> ComponentFactory.literal("Archived " + result.files() + " part file(s) in " + result.archive()

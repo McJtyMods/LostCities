@@ -14,6 +14,7 @@ import mcjty.lostcities.worldgen.lost.regassets.BuildingPartRE;
 import mcjty.lostcities.worldgen.lost.regassets.data.DataTools;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -31,6 +32,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
@@ -45,20 +47,26 @@ public final class PartPreview {
     private record Override(BuildingPartRE original, BuildingPartRE updated, boolean invalid) {
     }
 
+    private record AuthoredPart(BuildingPartRE part, CompiledPalette palette) {
+    }
+
     private record Rendering(ChunkPartData.Placement placement, BuildingInfo info, LostCityTerrainFeature feature,
                              BuildingPartRE original, BuildingPartRE updated, BuildingPart updatedPart,
-                             CompiledPalette originalPalette, CompiledPalette updatedPalette) {
+                             CompiledPalette originalPalette, CompiledPalette updatedPalette,
+                             Map<ChunkPartData.Material, ChunkPartData.Material> entityMaterials) {
 
-        private BlockState state(int index, BlockPos pos, BlockState baseline, Random random) {
+        private ChunkPartData.Material material(int index, BlockPos pos, ChunkPartData.Material baseline, Random random) {
             char before = PartUpdater.sourceSymbol(original, index);
             char after = PartUpdater.sourceSymbol(updated, index);
+            CompoundTag payload = BlockEntityTemplate.payload(updatedPalette.getInfo(after));
             if (originalPalette.hasSameBlocks(before, updatedPalette, after) && torch(originalPalette, before) == torch(updatedPalette, after)) {
-                return baseline;
+                return Objects.equals(BlockEntityTemplate.payload(originalPalette.getInfo(before)), payload)
+                        ? baseline : materialWithData(baseline.state(), payload);
             }
             random.setSeed(info.provider.getSeed() ^ Mth.getSeed(pos));
             BlockState state = updatedPalette.get(after, random);
             if (state == null && after == ' ') {
-                return Blocks.AIR.defaultBlockState();
+                return materialWithData(Blocks.AIR.defaultBlockState(), null);
             }
             if (state == null) {
                 throw new IllegalArgumentException("undefined palette symbol '" + after + "' in " + updated.getRegistryName());
@@ -72,9 +80,9 @@ public final class PartPreview {
                 if (placement.mode() == ChunkPartData.Mode.WATER_LEVEL_PART && !info.profile.AVOID_FOLIAGE
                         && !updatedPart.getMetaBoolean(ILostCities.META_NOWATER)
                         && !updatedPart.getMetaBoolean(ILostCities.META_FORCEDAIR) && pos.getY() < info.waterLevel) {
-                    return feature.liquid;
+                    return materialWithData(feature.liquid, null);
                 }
-                return Blocks.AIR.defaultBlockState();
+                return materialWithData(Blocks.AIR.defaultBlockState(), null);
             }
             if (state == Blocks.AIR.defaultBlockState() && placement.mode() != ChunkPartData.Mode.BRIDGE
                     && placement.mode() != ChunkPartData.Mode.SCATTERED_SUPPORT && originalPalette.isFixedState(before, state)) {
@@ -82,13 +90,21 @@ public final class PartPreview {
             }
             if (placement.mode() != ChunkPartData.Mode.BRIDGE && placement.mode() != ChunkPartData.Mode.SUPPORT
                     && placement.mode() != ChunkPartData.Mode.SCATTERED_SUPPORT && state == feature.liquid && info.profile.AVOID_WATER) {
-                return Blocks.AIR.defaultBlockState();
+                return materialWithData(Blocks.AIR.defaultBlockState(), null);
             }
             if (torch(updatedPalette, after) && !info.profile.GENERATE_LIGHTING
                     && placement.mode() != ChunkPartData.Mode.SUPPORT && placement.mode() != ChunkPartData.Mode.SCATTERED_SUPPORT) {
-                return Blocks.AIR.defaultBlockState();
+                return materialWithData(Blocks.AIR.defaultBlockState(), null);
             }
-            return state;
+            return materialWithData(state, payload);
+        }
+
+        private ChunkPartData.Material materialWithData(BlockState state, CompoundTag payload) {
+            if (!state.hasBlockEntity()) {
+                return new ChunkPartData.Material(state, null);
+            }
+            return entityMaterials.computeIfAbsent(new ChunkPartData.Material(state, payload),
+                    key -> new ChunkPartData.Material(state, BlockEntityTemplate.expected(state, payload)));
         }
 
         private static boolean torch(CompiledPalette palette, char symbol) {
@@ -163,12 +179,12 @@ public final class PartPreview {
             return 0;
         }
         Random random = new Random();
-        return data.repaint(chunk, false, (placement, source, pos, original, previous) -> {
+        return data.repaint(chunk, authoredBlockEntities(level, dimension, registry), (placement, source, pos, original, previous) -> {
             if (invalid.contains(placement)) {
                 return previous;
             }
             Rendering rendering = renderings.get(placement);
-            return rendering == null ? original : rendering.state(source, pos, original, random);
+            return rendering == null ? original : rendering.material(source, pos, original, random);
         });
     }
 
@@ -208,16 +224,50 @@ public final class PartPreview {
                 }
             }
         }
-        return new Rendering(placement, info, feature, override.original(), override.updated(), updated, originalPalette, updatedPalette);
+        return new Rendering(placement, info, feature, override.original(), override.updated(), updated, originalPalette, updatedPalette, new HashMap<>());
     }
 
-    public static RevertResult revert(LevelChunk chunk, ChunkPartData data) throws IOException {
+    private static ChunkPartData.OriginalBlockEntity authoredBlockEntities(ServerLevel level, IDimensionInfo dimension,
+                                                                         Registry<BuildingPartRE> registry) {
+        Map<ChunkPartData.Placement, AuthoredPart> originals = new HashMap<>();
+        LostCityTerrainFeature feature = dimension.getFeature();
+        return (placement, source, state) -> {
+            AuthoredPart authored = originals.computeIfAbsent(placement, key -> {
+                ResourceLocation id = DataTools.fromName(key.partName());
+                BuildingPartRE part = registry.get(id);
+                if (part == null) {
+                    return null;
+                }
+                try {
+                    PartUpdater.checkDimensions(key, part);
+                } catch (IllegalArgumentException e) {
+                    return null;
+                }
+                BuildingInfo info = BuildingInfo.getBuildingInfo(PartUpdater.paletteCoord(level, key), dimension);
+                return new AuthoredPart(part, feature.computePalette(info, new BuildingPart(part.setRegistryName(id))));
+            });
+            if (authored == null) {
+                return null;
+            }
+            char symbol = PartUpdater.sourceSymbol(authored.part(), source);
+            Palette.Info entry = authored.palette().getInfo(symbol);
+            if (BlockEntityTemplate.hasGenerationHook(entry) || authored.palette().getAll(symbol).stream()
+                    .noneMatch(candidate -> PartUpdater.transform(feature, placement, candidate).getBlock() == state.getBlock())) {
+                return null;
+            }
+            return BlockEntityTemplate.expected(state, BlockEntityTemplate.payload(entry));
+        };
+    }
+
+    public static RevertResult revert(LevelChunk chunk, ChunkPartData data, IDimensionInfo dimension) throws IOException {
         List<ResourceLocation> parts = new ArrayList<>();
         for (ChunkPartData.Placement placement : data.placements()) {
             parts.add(DataTools.fromName(placement.partName()));
         }
         PartUpdates.Archive archive = PartUpdates.open().archive(parts);
-        int blocks = data.repaint(chunk, true, null);
+        ServerLevel level = (ServerLevel) chunk.getLevel();
+        Registry<BuildingPartRE> registry = level.registryAccess().registryOrThrow(CustomRegistries.PART_REGISTRY_KEY);
+        int blocks = data.repaint(chunk, authoredBlockEntities(level, dimension, registry), null);
         return new RevertResult(blocks, archive.files(), archive.directory());
     }
 }

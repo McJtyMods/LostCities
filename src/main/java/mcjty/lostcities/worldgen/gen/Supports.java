@@ -53,7 +53,11 @@ final class Supports {
                                 + part.getName() + "'!");
                     }
                     if (!state.isAir() && !state.is(Blocks.STRUCTURE_VOID)) {
-                        driver.block(feature.transformBlockState(transform, state));
+                        BlockState placed = feature.transformBlockState(transform, state);
+                        if (placed.hasBlockEntity()) {
+                            feature.placePartBlockEntity(placed, palette.getInfo(c));
+                        }
+                        driver.block(placed);
                     }
                     driver.decY();
                     if (--partY < 0) {

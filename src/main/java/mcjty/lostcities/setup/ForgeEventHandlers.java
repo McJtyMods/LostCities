@@ -113,10 +113,10 @@ public class ForgeEventHandlers {
         if (new File(event.getPlayerDirectory(), event.getPlayerUUID() + ".dat").isFile()) {
             return;
         }
-        BlockPos spawn = getCavernWorldSpawn(level);
+        BlockPos spawn = getExactWorldSpawn(level);
         if (spawn != null) {
-            // Vanilla has already picked a surface position. The login packets
-            // have yet to be sent, so use the exact underground world spawn.
+            // Vanilla has already picked a surface position. Use the exact
+            // world spawn before the login packets are sent.
             player.moveTo(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, player.getYRot(), player.getXRot());
         }
     }
@@ -125,7 +125,7 @@ public class ForgeEventHandlers {
     public void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && player.getRespawnPosition() == null) {
             ServerLevel level = player.serverLevel();
-            BlockPos spawn = getCavernWorldSpawn(level);
+            BlockPos spawn = getExactWorldSpawn(level);
             if (spawn != null) {
                 player.teleportTo(level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, player.getYRot(), player.getXRot());
             }
@@ -133,20 +133,51 @@ public class ForgeEventHandlers {
     }
 
     @Nullable
-    private BlockPos getCavernWorldSpawn(ServerLevel level) {
+    private BlockPos getExactWorldSpawn(ServerLevel level) {
         if (!level.dimension().equals(Level.OVERWORLD)) {
             return null;
         }
         IDimensionInfo info = Registration.LOSTCITY_FEATURE.get().getDimensionInfo(level);
-        if (info == null || !info.getProfile().isCavern()) {
+        if (info == null) {
             return null;
         }
         BlockPos spawn = level.getSharedSpawnPos();
+        LostCityProfile profile = info.getProfile();
+        if (SphereSpawn.usesInterior(profile)) {
+            return getSphereWorldSpawn(level, info, spawn);
+        }
+        if (!profile.isCavern()) {
+            return null;
+        }
         if (!CavernSpawn.isSafe(level, spawn)) {
-            spawn = CavernSpawn.findAlternative(level, info.getProfile(), spawn);
+            spawn = CavernSpawn.findAlternative(level, profile, spawn);
             level.setDefaultSpawnPos(spawn, level.getSharedSpawnAngle());
         }
         return spawn;
+    }
+
+    @Nullable
+    private BlockPos getSphereWorldSpawn(ServerLevel level, IDimensionInfo info, BlockPos spawn) {
+        ChunkCoord coord = new ChunkCoord(info.getType(), spawn.getX() >> 4, spawn.getZ() >> 4);
+        CitySphere sphere = CitySphere.getCitySphere(coord, info);
+        if (!CitySphere.isInSphere(coord, spawn, info)) {
+            return null;
+        }
+        if (SphereSpawn.containsPlayer(sphere, spawn) && isValidSphereSpawnFloor(level, spawn.below())) {
+            return spawn;
+        }
+        for (BlockPos column : BlockPos.withinManhattan(spawn, 16, 0, 16)) {
+            if (!level.getWorldBorder().isWithinBounds(column)) {
+                continue;
+            }
+            BlockPos alternative = SphereSpawn.findInColumn(level, sphere, column.getX(), column.getZ(),
+                    info.getProfile().GROUNDLEVEL - 5, floor -> isValidSphereSpawnFloor(level, floor));
+            if (alternative != null) {
+                level.setDefaultSpawnPos(alternative, level.getSharedSpawnAngle());
+                return alternative;
+            }
+        }
+        return null;
     }
 
     @SubscribeEvent
@@ -482,6 +513,11 @@ public class ForgeEventHandlers {
         if (provider.getProfile().isCavern()) {
             return CavernSpawn.findInColumn(world, x, z, profile.GROUNDLEVEL - 5, false);
         }
+        if (SphereSpawn.usesInterior(provider.getProfile())) {
+            CitySphere sphere = CitySphere.getCitySphere(coord, provider);
+            return SphereSpawn.findInColumn(world, sphere, x, z, profile.GROUNDLEVEL - 5,
+                    floor -> isValidSphereSpawnFloor(world, floor));
+        }
         for (int y = profile.GROUNDLEVEL-5 ; y < 125 ; y++) {
             BlockPos pos = new BlockPos(x, y, z);
             if (isValidStandingPosition(world, pos)) {
@@ -489,6 +525,11 @@ public class ForgeEventHandlers {
             }
         }
         return null;
+    }
+
+    private boolean isValidSphereSpawnFloor(Level level, BlockPos floor) {
+        return isValidStandingPosition(level, floor) && level.getFluidState(floor).isEmpty()
+                && !level.getBlockState(floor).is(Blocks.MAGMA_BLOCK);
     }
 
     private boolean isValidStandingPosition(Level world, BlockPos pos) {

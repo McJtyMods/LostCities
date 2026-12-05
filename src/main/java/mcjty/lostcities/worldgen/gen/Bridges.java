@@ -62,6 +62,8 @@ public class Bridges {
                             } else {
                                 b = Blocks.AIR.defaultBlockState();        // No torch!
                             }
+                        } else if (inf.tag() != null) {
+                            feature.placePartBlockEntity(b, inf);
                         }
                     }
                     driver.add(b);

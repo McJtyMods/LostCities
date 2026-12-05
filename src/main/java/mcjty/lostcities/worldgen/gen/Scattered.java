@@ -454,7 +454,11 @@ public class Scattered {
                                     driver.current(rx, y, rz);
                                     BlockState b = driver.getBlock();
                                     while (b == air || b == liquid) {
-                                        driver.block(compiledPalette.get(c));
+                                        BlockState state = compiledPalette.get(c);
+                                        if (state != null && state.hasBlockEntity()) {
+                                            feature.placePartBlockEntity(state, compiledPalette.getInfo(c));
+                                        }
+                                        driver.block(state);
                                         driver.decY();
                                         b = driver.getBlock();
                                     }
