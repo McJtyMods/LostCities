@@ -41,6 +41,7 @@ import net.minecraft.world.level.block.Blocks;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -100,10 +101,11 @@ public class BuildingInfo implements ILostChunkInfo {
     public final Block doorBlock;
 
     // Transient info that is calculated on demand
-    private volatile BuildingInfo xmin;   // @todo remove
-    private volatile BuildingInfo xmax;   // @todo remove
-    private volatile BuildingInfo zmin;   // @todo remove
-    private volatile BuildingInfo zmax;   // @todo remove
+    // Weak links let the planner's evicted neighbors be collected even while this chunk is cached.
+    private volatile WeakReference<BuildingInfo> xmin;
+    private volatile WeakReference<BuildingInfo> xmax;
+    private volatile WeakReference<BuildingInfo> zmin;
+    private volatile WeakReference<BuildingInfo> zmax;
     private volatile DamageArea damageArea;
     private Palette palette = null;
     private volatile CompiledPalette compiledPalette;
@@ -241,41 +243,58 @@ public class BuildingInfo implements ILostChunkInfo {
             String name = getCityStyle().getStyle();
             style = AssetRegistries.STYLES.getOrThrow(provider.getWorld(), name);
         }
-        palette = style.getRandomPalette(provider, rand);
+        palette = provider.getProfile().EDITMODE ? style.getRandomEditPalette(provider, rand) : style.getRandomPalette(provider, rand);
+    }
+
+    public List<Palette> getSelectedStylePalettes() {
+        return palette instanceof Style.SelectedPalette selected ? selected.sources() : List.of();
+    }
+
+    @Nullable
+    public ILostCityBuilding getPaletteBuilding() {
+        if (multiBuildingPos.isMulti() && !multiBuildingPos.isTopLeft()) {
+            return calculateTopLeft().getPaletteBuilding();
+        }
+        return hasBuilding ? buildingType : null;
+    }
+
+    @Nullable
+    private static BuildingInfo getCachedNeighbor(@Nullable WeakReference<BuildingInfo> reference) {
+        return reference == null ? null : reference.get();
     }
 
     public BuildingInfo getXmin() {
-        BuildingInfo info = xmin;
+        BuildingInfo info = getCachedNeighbor(xmin);
         if (info == null) {
             info = getBuildingInfo(coord.west(), provider);
-            xmin = info;
+            xmin = new WeakReference<>(info);
         }
         return info;
     }
 
     public BuildingInfo getXmax() {
-        BuildingInfo info = xmax;
+        BuildingInfo info = getCachedNeighbor(xmax);
         if (info == null) {
             info = getBuildingInfo(coord.east(), provider);
-            xmax = info;
+            xmax = new WeakReference<>(info);
         }
         return info;
     }
 
     public BuildingInfo getZmin() {
-        BuildingInfo info = zmin;
+        BuildingInfo info = getCachedNeighbor(zmin);
         if (info == null) {
             info = getBuildingInfo(coord.north(), provider);
-            zmin = info;
+            zmin = new WeakReference<>(info);
         }
         return info;
     }
 
     public BuildingInfo getZmax() {
-        BuildingInfo info = zmax;
+        BuildingInfo info = getCachedNeighbor(zmax);
         if (info == null) {
             info = getBuildingInfo(coord.south(), provider);
-            zmax = info;
+            zmax = new WeakReference<>(info);
         }
         return info;
     }

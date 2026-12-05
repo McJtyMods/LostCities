@@ -52,8 +52,11 @@ public class EditModeData extends SavedData {
 
     @Nonnull
     public static EditModeData getData() {
-        ServerLevel overworld = WorldTools.getOverworld();
-        SavedDataStorage storage = overworld.getServer().getDataStorage();
+        return getData(WorldTools.getOverworld());
+    }
+
+    public static EditModeData getData(ServerLevel level) {
+        SavedDataStorage storage = level.getServer().getDataStorage();
         return storage.computeIfAbsent(TYPE);
     }
 
@@ -62,13 +65,19 @@ public class EditModeData extends SavedData {
 
     private EditModeData(List<CoordWithPart> partData) {
         for (CoordWithPart d : partData) {
-            addPartData(d.coord, d.part.y, d.part.partName);
+            this.partData.computeIfAbsent(d.coord(), p -> new ArrayList<>()).add(d.part());
         }
     }
 
-    public void addPartData(ChunkCoord pos, int y, String partName) {
-        partData.computeIfAbsent(pos, p -> new ArrayList<>()).add(new PartData(partName, y));
-        setDirty();
+    public void recordParts(ChunkCoord pos, List<PartData> parts) {
+        if (parts.isEmpty()) {
+            if (partData.remove(pos) != null) {
+                setDirty();
+            }
+        } else {
+            partData.put(pos, parts);
+            setDirty();
+        }
     }
 
     public List<PartData> getPartData(ChunkCoord pos) {
