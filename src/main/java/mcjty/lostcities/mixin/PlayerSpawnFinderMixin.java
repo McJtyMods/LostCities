@@ -1,6 +1,7 @@
 package mcjty.lostcities.mixin;
 
 import mcjty.lostcities.setup.CavernSpawn;
+import mcjty.lostcities.setup.SphereSpawn;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.PlayerSpawnFinder;
@@ -19,7 +20,7 @@ import java.util.function.Function;
 public abstract class PlayerSpawnFinderMixin {
 
     @Inject(method = "findSpawn", at = @At("HEAD"), cancellable = true)
-    private static void lostcities$useCavernSpawn(ServerLevel level, BlockPos suggestion,
+    private static void lostcities$useExactWorldSpawn(ServerLevel level, BlockPos suggestion,
                                                    CallbackInfoReturnable<CompletableFuture<Vec3>> callback) {
         if (!level.dimension().equals(Level.OVERWORLD)) {
             return;
@@ -33,7 +34,10 @@ public abstract class PlayerSpawnFinderMixin {
             return;
         }
         // Saved player positions and valid personal respawns bypass this finder.
-        BlockPos spawn = CavernSpawn.resolveWorldSpawn(level);
+        BlockPos spawn = SphereSpawn.resolveWorldSpawn(level);
+        if (spawn == null) {
+            spawn = CavernSpawn.resolveWorldSpawn(level);
+        }
         if (spawn != null) {
             callback.setReturnValue(CompletableFuture.completedFuture(Vec3.atBottomCenterOf(spawn)));
         }

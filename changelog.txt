@@ -1,3 +1,14 @@
+26.3-12.0.3:
+- Added four new commands for edit mode:
+  - /lostcities update to export edited parts in the current edit-mode chunk as replacement datapack JSON, including sign text and other block-entity data.
+  - /lostcities refreshworld to preview exported parts in loaded edit-mode chunks
+  - /lostcities revert to restore the current chunk and archive its part overrides.
+  - /lostcities palette to inspect with clickable commands for editing part materials and weighted block choices.
+- Added shared palette editing and previews across parts that inherit the edited entry.
+- Fixed a memory leak that could exhaust server memory when generating large areas of new chunks.
+- City chunks can finish generating when a decoration uses an undefined palette character. The affected decoration is skipped and logged.
+- Fixed new players and world-spawn respawns landing on the glass roof when the profile requests a spawn inside a sphere.
+
 26.3-12.0.2:
 - Fixed cities failing to generate in Lost Worlds Caves with the cavern profile.
 
