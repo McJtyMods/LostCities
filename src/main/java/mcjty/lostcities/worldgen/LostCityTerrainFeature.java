@@ -7,7 +7,9 @@ import mcjty.lostcities.api.LostCityEvents;
 import mcjty.lostcities.api.RailChunkType;
 import mcjty.lostcities.config.LostCityProfile;
 import mcjty.lostcities.editor.EditModeData;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.setup.Config;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.setup.ModSetup;
 import mcjty.lostcities.varia.*;
 import mcjty.lostcities.worldgen.gen.*;
@@ -25,6 +27,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
@@ -92,7 +95,7 @@ public class LostCityTerrainFeature {
     private final TimedCache<ChunkCoord, ChunkHeightmap> cachedHeightmaps = new TimedCache<>(Config.CACHE_CLEANUP_SECONDS::get);
     private final ConcurrentMap<ChunkCoord, CompletableFuture<ChunkHeightmap>> pendingHeightmapSamples = new ConcurrentHashMap<>();
     private final Statistics statistics = new Statistics();
-    private final Map<Block, BlockEntityType> typeCache = new ConcurrentHashMap<>();
+    private final Map<Block, BlockEntityType<?>> typeCache = new ConcurrentHashMap<>();
 
     public LostCityTerrainFeature(IDimensionInfo provider, LostCityProfile profile, RandomSource rand) {
         this.provider = provider;
@@ -286,6 +289,11 @@ public class LostCityTerrainFeature {
         int chunkZ = chunk.getPos().z();
 
         try (GenerationContext.Scope ignored = GenerationContext.open(region, provider.getSeed(), provider.getType(), chunkX, chunkZ)) {
+            ChunkPartData.Tracker partTracker = profile.EDITMODE
+                    ? new ChunkPartData.Tracker(chunk.getMinY(), chunk.getMaxY() + 1) : null;
+            if (partTracker != null) {
+                GenerationContext.current().setPartTracker(partTracker);
+            }
             LevelAccessor oldRegion = getDriver().getRegion();
             ChunkAccess oldChunk = getDriver().getPrimer();
             ChunkCoord coord = new ChunkCoord(provider.getType(), chunkX, chunkZ);
@@ -348,6 +356,10 @@ public class LostCityTerrainFeature {
 //            generateMonorails(info);
 //        }
 //
+                // Lighting and damage affect the generated appearance of the parts already placed.
+                if (partTracker != null) {
+                    partTracker.finishConstruction();
+                }
                 fixTorches(info);
 
                 // We make a new random here because the primer for a normal chunk may have
@@ -369,6 +381,12 @@ public class LostCityTerrainFeature {
                 getDriver().setPrimer(oldRegion, oldChunk);
             }
             ChunkFixer.fix(provider, coord);
+            if (partTracker != null) {
+                List<EditModeData.PartData> parts = partTracker.finish(chunk);
+                ServerLevel level = region.getLevel();
+                // Keep the index used by the existing part commands on the server thread.
+                level.getServer().execute(() -> EditModeData.getData(level).recordParts(coord, parts));
+            }
         } finally {
             long time = System.currentTimeMillis() - start;
             statistics.addTime(time);
@@ -385,6 +403,10 @@ public class LostCityTerrainFeature {
 
     public ChunkDriver getDriver() {
         return GenerationContext.current().driver();
+    }
+
+    public ChunkPartData.Tracker getPartTracker() {
+        return profile.EDITMODE ? GenerationContext.current().partTracker() : null;
     }
 
     private int getTopLevel(BuildingInfo info) {
@@ -1789,13 +1811,16 @@ public class LostCityTerrainFeature {
     public int generatePart(BuildingInfo info, IBuildingPart part,
                             Transform transform,
                             int ox, int oy, int oz, HardAirSetting airWaterLevel) {
-        if (profile.EDITMODE) {
-            EditModeData.getData().addPartData(info.coord, oy, part.getName());
-        }
         CompiledPalette compiledPalette = computePalette(info, part);
 
         boolean nowater = part.getMetaBoolean(ILostCities.META_NOWATER);
         boolean forcedAir = part.getMetaBoolean(ILostCities.META_FORCEDAIR);
+        ChunkPartData.Tracker tracker = getPartTracker();
+        if (tracker != null) {
+            ChunkPartData.Mode mode = forcedAir || airWaterLevel == HardAirSetting.AIR ? ChunkPartData.Mode.HARD_AIR_PART
+                    : airWaterLevel == HardAirSetting.WATERLEVEL ? ChunkPartData.Mode.WATER_LEVEL_PART : ChunkPartData.Mode.PART;
+            tracker.startPart(info, part, ox, oy, oz, transform, mode);
+        }
 
         for (int x = 0; x < part.getXSize(); x++) {
             for (int z = 0; z < part.getZSize(); z++) {
@@ -1856,7 +1881,7 @@ public class LostCityTerrainFeature {
                                 } else if (inf.mobId() != null && !inf.mobId().isEmpty()) {
                                     b = handleSpawner(info, part, oy, provider.getWorld(), rx, rz, y, b, inf);
                                 } else if (inf.tag() != null) {
-                                    b = handleBlockEntity(info, oy, provider.getWorld(), rx, rz, y, b, inf);
+                                    placePartBlockEntity(b, inf);
                                 }
                             } else if (getStatesNeedingPoiUpdate().contains(b)) {
                                 // If this block has POI data we need to delay setting it
@@ -1881,6 +1906,9 @@ public class LostCityTerrainFeature {
                 }
             }
         }
+        if (tracker != null) {
+            tracker.endPart();
+        }
         return oy + part.getSliceCount();
     }
 
@@ -1894,7 +1922,7 @@ public class LostCityTerrainFeature {
         return compiledPalette;
     }
 
-    private BlockEntityType getTypeForBlock(BlockState state) {
+    private BlockEntityType<?> getTypeForBlock(BlockState state) {
         return typeCache.computeIfAbsent(state.getBlock(), block -> {
             for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE.stream().toList()) {
                 if (type.isValid(state)) {
@@ -1905,27 +1933,32 @@ public class LostCityTerrainFeature {
         });
     }
 
-    private BlockState handleBlockEntity(BuildingInfo info, int oy, WorldGenLevel world, int rx, int rz, int y, BlockState b, Palette.Info inf) {
-        BlockPos pos = info.getRelativePos(rx, oy + y, rz);
-        BlockEntityType type = getTypeForBlock(b);
-        if (type == null) {
-            ModSetup.getLogger().warn("Error getting type for block: " + b.getBlock());
-            return b;
+    public void placePartBlockEntity(BlockState state, Palette.Info entry) {
+        CompoundTag payload = entry == null ? null : entry.blockEntityTag();
+        if (payload == null) {
+            return;
         }
-        CompoundTag tag = inf.tag().copy();
+        BlockEntityType<?> type = getTypeForBlock(state);
+        if (type == null) {
+            ModSetup.getLogger().warn("Error getting type for block: " + state.getBlock());
+            return;
+        }
+        BlockPos pos = getDriver().getCurrentCopy();
+        CompoundTag tag = payload.copy();
         tag.putInt("x", pos.getX());
         tag.putInt("y", pos.getY());
         tag.putInt("z", pos.getZ());
         tag.putString("id", BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type).toString());
+        WorldGenLevel world = provider.getWorld();
         world.getChunk(pos).setBlockEntityNbt(tag);
-        if (b.getBlock() == Blocks.COMMAND_BLOCK) {
-            info.addPostTodo(pos, () -> {
-                WorldGenLevel inWorld = info.provider.getWorld();
+        if (state.getBlock() == Blocks.COMMAND_BLOCK) {
+            BuildingInfo placedIn = BuildingInfo.getBuildingInfo(new ChunkCoord(provider.getType(), pos.getX() >> 4, pos.getZ() >> 4), provider);
+            placedIn.addPostTodo(pos, () -> {
+                WorldGenLevel inWorld = provider.getWorld();
                 ((ServerChunkCache) inWorld.getChunkSource()).blockChanged(pos);
-                inWorld.scheduleTick(pos, b.getBlock(), 1);
+                inWorld.scheduleTick(pos, state.getBlock(), 1);
             });
         }
-        return b;
     }
 
     private BlockState handleSpawner(BuildingInfo info, IBuildingPart part, int oy, WorldGenLevel world, int rx, int rz, int y, BlockState b, Palette.Info inf) {

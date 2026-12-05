@@ -9,10 +9,30 @@ import net.minecraft.resources.Identifier;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
 public class Style implements ILostCityAsset {
+
+    public static final class SelectedPalette extends Palette {
+
+        private final List<Palette> sources = new ArrayList<>();
+
+        private SelectedPalette() {
+            super("__random__");
+        }
+
+        @Override
+        public void merge(Palette other) {
+            super.merge(other);
+            sources.add(other);
+        }
+
+        public List<Palette> sources() {
+            return Collections.unmodifiableList(sources);
+        }
+    }
 
     private final Identifier name;
 
@@ -42,7 +62,14 @@ public class Style implements ILostCityAsset {
     }
 
     public Palette getRandomPalette(IDimensionInfo provider, Random random) {
-        Palette palette = new Palette("__random__");
+        return fillRandomPalette(provider, random, new Palette("__random__"));
+    }
+
+    public Palette getRandomEditPalette(IDimensionInfo provider, Random random) {
+        return fillRandomPalette(provider, random, new SelectedPalette());
+    }
+
+    private Palette fillRandomPalette(IDimensionInfo provider, Random random, Palette palette) {
         for (List<Pair<Float, String>> pairs : randomPaletteChoices) {
             float totalweight = 0;
             for (Pair<Float, String> pair : pairs) {

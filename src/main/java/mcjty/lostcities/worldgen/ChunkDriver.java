@@ -1,5 +1,6 @@
 package mcjty.lostcities.worldgen;
 
+import mcjty.lostcities.editor.ChunkPartData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -346,6 +347,79 @@ public class ChunkDriver {
 
     public BlockState getBlock(int x, int y, int z) {
         return getBlock(pos.set(x + (primer.getPos().x() << 4), y, z + (primer.getPos().z() << 4)));
+    }
+
+    /** The normal driver never visits the edit tracker, including inside the range-write loops. */
+    static final class Editing extends ChunkDriver {
+
+        private final ChunkPartData.Tracker tracker;
+
+        Editing(ChunkPartData.Tracker tracker) {
+            this.tracker = tracker;
+        }
+
+        @Override
+        public ChunkDriver block(BlockState state) {
+            super.block(state);
+            if (!(state.getBlock() instanceof StructureVoidBlock) && ((ChunkDriver) this).isThisChunk(getCurrent())) {
+                tracker.recordWrite(getX() & 15, getY(), getZ() & 15);
+            }
+            return this;
+        }
+
+        @Override
+        public ChunkDriver add(BlockState state) {
+            block(state);
+            incY();
+            return this;
+        }
+
+        @Override
+        public void decY() {
+            if (((ChunkDriver) this).isThisChunk(getCurrent())) {
+                tracker.recordSupportCell(getX() & 15, getY(), getZ() & 15);
+            }
+            super.decY();
+        }
+
+        @Override
+        public void setBlockRange(int x, int y, int z, int y2, BlockState state) {
+            super.setBlockRange(x, y, z, y2, state);
+            if (state != null) {
+                for (int yy = y; yy < y2; yy++) {
+                    tracker.recordWrite(x & 15, yy, z & 15);
+                }
+            }
+        }
+
+        @Override
+        public void setBlockRange(int x, int y, int z, int y2, BlockState state, Predicate<BlockState> test) {
+            SectionCache sections = ((ChunkDriver) this).cache;
+            BlockPos.MutableBlockPos next = new BlockPos.MutableBlockPos(x, y, z);
+            super.setBlockRange(x, y, z, y2, state, old -> {
+                // The range writer only calls its predicate for cached cells with a different state.
+                while (sections.get(next) == null || sections.get(next) == state) {
+                    next.move(Direction.UP);
+                }
+                int yy = next.getY();
+                next.move(Direction.UP);
+                if (test.test(old)) {
+                    tracker.recordWrite(x & 15, yy, z & 15);
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        @Override
+        public void setBlockRangeToAir(int x, int y, int z, int y2) {
+            setBlockRange(x, y, z, y2, Blocks.AIR.defaultBlockState());
+        }
+
+        @Override
+        public void setBlockRangeToAir(int x, int y, int z, int y2, Predicate<BlockState> test) {
+            setBlockRange(x, y, z, y2, Blocks.AIR.defaultBlockState(), test);
+        }
     }
 
     private static class S {

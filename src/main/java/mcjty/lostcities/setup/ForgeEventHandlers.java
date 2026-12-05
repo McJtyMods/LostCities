@@ -4,6 +4,7 @@ import mcjty.lostcities.LostCities;
 import mcjty.lostcities.api.LostChunkCharacteristics;
 import mcjty.lostcities.commands.ModCommands;
 import mcjty.lostcities.config.LostCityProfile;
+import mcjty.lostcities.editor.ChunkPartData;
 import mcjty.lostcities.varia.ChunkCoord;
 import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.varia.CustomTeleporter;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -62,8 +64,9 @@ public class ForgeEventHandlers {
     private final Map<ResourceKey<Level>, BlockPos> spawnPositions = new HashMap<>();
 
     public static void register() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher, registryAccess));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> INSTANCE.onPlayerFirstJoin(handler.player));
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> ChunkPartData.onChunkLoad(chunk));
         ServerTickEvents.END_LEVEL_TICK.register(INSTANCE::onWorldTick);
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             INSTANCE.spawnPositions.clear();
@@ -384,6 +387,10 @@ public class ForgeEventHandlers {
         LostCityProfile profile = BuildingInfo.getProfile(coord, provider);
         if (provider.getProfile().isCavern()) {
             return CavernSpawn.findInColumn(world, x, z, profile.GROUNDLEVEL - 5, false);
+        }
+        if (SphereSpawn.usesInterior(provider.getProfile())) {
+            CitySphere sphere = CitySphere.getCitySphere(coord, provider);
+            return SphereSpawn.findInColumn(world, sphere, x, z, profile.GROUNDLEVEL - 5);
         }
         for (int y = profile.GROUNDLEVEL-5 ; y < 125 ; y++) {
             BlockPos pos = new BlockPos(x, y, z);
