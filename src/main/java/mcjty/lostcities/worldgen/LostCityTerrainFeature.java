@@ -633,6 +633,7 @@ public class LostCityTerrainFeature {
         if (max00 < max || max10 < max || max01 < max || max11 < max ||
                 min00 < max || min10 < max || min01 < max || min11 < max) {
             // We need to fit the terrain between the upper and lower mesh here
+            int firstDryY = getFirstDryY(info);
             int maxHeightP = heightmap.getHeight() + 90;
             int minHeightP = heightmap.getHeight() - 90;
             if (max00 >= max) {
@@ -678,13 +679,13 @@ public class LostCityTerrainFeature {
                     if (maxheight > max) {
                         maxheight = max;
                     }
-                    int maxTouchedY = moveDown(x, z, (int) maxheight, max);
+                    int maxTouchedY = moveDown(x, z, (int) maxheight, max, firstDryY);
 
                     if (maxTouchedY == Short.MIN_VALUE) {
                         if (minheight < min) {
                             minheight = min;
                         }
-                        maxTouchedY = moveUp(x, z, (int) minheight, info.waterLevel > info.groundLevel);
+                        maxTouchedY = moveUp(x, z, (int) minheight);
                     }
                     if (maxTouchedY != Short.MIN_VALUE && x == 8 && z == 8) {
                         // Only adjust heightmap for center value
@@ -730,7 +731,7 @@ public class LostCityTerrainFeature {
     }
 
     // Return the new max height of the chunk in this column. Or Short.MIN_VALUE if nothing was done
-    private int moveUp(int x, int z, int height, boolean dowater) {
+    private int moveUp(int x, int z, int height) {
         int maxYTouched = Short.MIN_VALUE;       // Max Y that we touched
         // Find the first non-empty block starting at the given height
         getDriver().current(x, height, z);
@@ -761,8 +762,17 @@ public class LostCityTerrainFeature {
         return maxYTouched;
     }
 
+    // When clearing terrain, only flooded cities need liquid below the first dry block.
+    private static int getFirstDryY(BuildingInfo info) {
+        if (info.waterLevel <= info.groundLevel || info.profile.AVOID_WATER) {
+            return Integer.MIN_VALUE;
+        }
+        // The generator reports the first dry block. A profile specifies the top liquid block (Y=89 in Atlantis).
+        return info.profile.SEALEVEL == -1 ? info.waterLevel : info.waterLevel + 1;
+    }
+
     // Return the new max height of the chunk in this column. Or Short.MIN_VALUE if nothing was done
-    private int moveDown(int x, int z, int height, int maxBuildLimit) {
+    private int moveDown(int x, int z, int height, int maxBuildLimit, int firstDryY) {
         int maxYTouched = Short.MIN_VALUE;       // Max Y that we touched
         int y = maxBuildLimit - 1;
         getDriver().current(x, y, z);
@@ -793,7 +803,7 @@ public class LostCityTerrainFeature {
         int clearFrom = highestFoliage == Short.MIN_VALUE ? terrainSurface : highestFoliage;
         getDriver().current(x, clearFrom, z);
         while (getDriver().getY() >= height) {
-            getDriver().block(air);
+            getDriver().block(getDriver().getY() < firstDryY ? liquid : air);
             getDriver().decY();
         }
 
@@ -804,14 +814,6 @@ public class LostCityTerrainFeature {
             getDriver().decY();
         }
 
-//
-//        if (dowater) {
-//            // Special case for drowned city
-//            getDriver().setBlockRange(x, height1, z, info.waterLevel, liquid);
-//            getDriver().setBlockRange(x, info.waterLevel+1, z, height2, air);
-//        } else {
-//            getDriver().setBlockRange(x, height1, z, height2, air);
-//        }
         return maxYTouched;
     }
 
@@ -988,11 +990,12 @@ public class LostCityTerrainFeature {
         // Note: Better results may be achieved with terrain noise adjustment (like how newer structures do it)
         if (profile.isDefault() || profile.isVoidSpheres()) {
             int ground = info.getCityGroundLevel();
+            int firstDryY = getFirstDryY(info);
             for (int x = 0; x < 16; x++) {
                 for (int z = 0; z < 16; z++) {
-                    int maxTouchedY = moveDown(x, z, ground + 1, provider.getWorld().getMaxBuildHeight());
+                    int maxTouchedY = moveDown(x, z, ground + 1, provider.getWorld().getMaxBuildHeight(), firstDryY);
                     if (maxTouchedY == Short.MIN_VALUE) {
-                        moveUp(x, z, ground, info.waterLevel > info.groundLevel);
+                        moveUp(x, z, ground);
                     }
                 }
             }
@@ -1159,6 +1162,7 @@ public class LostCityTerrainFeature {
             context.setLeavesBuffer(leavesBuffer);
         }
 
+        int firstDryY = getFirstDryY(info);
         int baseheight = (int) (info.getCityGroundLevel() + 1 + (info.ruinHeight * info.getNumFloors() * FLOORHEIGHT));
 
         CompiledPalette palette = info.getCompiledPalette();
@@ -1207,7 +1211,7 @@ public class LostCityTerrainFeature {
                             getDriver().add(getRandomLeaf(info, palette));
                             vl--;
                         } else {
-                            getDriver().add(air);
+                            getDriver().add(getDriver().getY() < firstDryY ? liquid : air);
                         }
                     }
                     height--;
@@ -2369,6 +2373,8 @@ public class LostCityTerrainFeature {
     }
 
     private void clearToMax(BuildingInfo info, ChunkHeightmap heightmap, int height, int max) {
+        // Keep the water already above a submerged roof.
+        height = Math.max(height, getFirstDryY(info));
         int maximumHeight = Math.min(max, heightmap.getHeight() + 10);
         if (height < maximumHeight) {
             for (int x = 0; x < 16; x++) {
