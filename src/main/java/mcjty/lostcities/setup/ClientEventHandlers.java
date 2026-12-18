@@ -6,9 +6,9 @@ import mcjty.lostcities.gui.LostCitySetup;
 import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.worldgen.LostCityFeature;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -46,14 +46,15 @@ public class ClientEventHandlers {
 
     private Button lostCitiesButton = null;
 
-    private static final Identifier txt = Identifier.fromNamespaceAndPath(LostCities.MODID, "textures/gui/configicon.png");
+    private static final Identifier CONFIG_ICON = Identifier.fromNamespaceAndPath(LostCities.MODID, "textures/gui/configicon.png");
 
     @SubscribeEvent
-    public void onGuiDraw(ScreenEvent.Render.Post event) {
+    public void onGuiDraw(ScreenEvent.Render.Background event) {
         if (event.getScreen() instanceof CreateWorldScreen screen && lostCitiesButton != null) {
-            lostCitiesButton.visible = screen.tabManager.getCurrentTab() instanceof CreateWorldScreen.MoreTab;
-            if (lostCitiesButton.visible) {
-                event.getGuiGraphics().blit(RenderPipelines.GUI_TEXTURED, txt, screen.width - 100, 60, 70, 70, 256, 256, 256, 256, 256, 256);
+            lostCitiesButton.setVisible(screen.tabManager.getCurrentTab() instanceof CreateWorldScreen.MoreTab);
+            if (lostCitiesButton.isVisible()) {
+                event.getGuiGraphics().blit(GuiPipeline.TEXTURED, CONFIG_ICON, lostCitiesButton.getX(), lostCitiesButton.getBottom(),
+                        0, 0, 70, 70, 256, 256, 256, 256);
             }
         }
     }
@@ -65,7 +66,7 @@ public class ClientEventHandlers {
 //                WorldType worldType = WorldType.WORLD_TYPES[screen.selectedIndex];
                 Minecraft.getInstance().gui.setScreen(new GuiLCConfig(screen /* @todo 1.16, worldType*/));
             }).bounds(screen.width - 100, 40, 70, 20).build();
-            lostCitiesButton.visible = false;
+            lostCitiesButton.setVisible(false);
             event.addListener(lostCitiesButton);
         }
     }

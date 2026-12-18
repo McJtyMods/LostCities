@@ -1,39 +1,40 @@
 # Development setup
 
-Use Java 25 and the checked-in Gradle wrapper. This branch targets Minecraft 26.3;
-Minecraft and NeoForge versions come from the shared `gradletools.gradle`.
+The `26.4_neo` branch targets Minecraft 26.4 on NeoForge. Use Java 25 with
+Gradle 9.2.1 and NeoGradle 7.1.39. Check out this branch in `LostCities/` inside
+the matching MultiWorkspace. Open the root `build.gradle` in IntelliJ, set
+the Gradle user home to the workspace's `.gradle-user-home` directory and
+reload Gradle. Select **Workspace: Client** to launch the combined development client.
 
-The build searches for that script in this order:
-
-1. The Gradle root project's `gradletools.gradle`, including an integrated Multi_neo build.
-2. The sibling `../Multi_neo/gradletools.gradle` for standalone sibling checkouts.
-3. The parent `../gradletools.gradle` for checkouts nested in a workspace.
-4. The published `MultiWorkspace/26.3_neo/gradletools.gradle` when no local shared script exists.
-
-A separate copy of `gradletools.gradle` inside Lost Cities is unnecessary.
-
-For standalone compilation, run this from the Lost Cities checkout:
+From the workspace root, build both jars and launch the included mods together.
 
 ```sh
-./gradlew compileJava
-```
-
-For integrated development, open `Multi_neo/build.gradle` in IntelliJ and run this
-from Multi_neo:
-
-```sh
-./gradlew :LostCities:compileJava
-./gradlew ideSync
+./gradlew :LostCities:build :LostCities:apiJar :workspace:classes
 ./gradlew :workspace:runClient
 ```
 
-After changing the shared-script lookup, use **Reload All Gradle Projects** in
-IntelliJ before rebuilding. An import of the old Minecraft 1.21 script can leave
-the Lost Cities module using NeoForge 21.1 dependencies, which lack 26.3 classes
-such as `net.minecraft.resources.Identifier`.
+For a standalone build from the nested Lost Cities checkout, use
+`./gradlew --gradle-user-home ../.gradle-user-home build apiJar`. Both build
+modes write the mod and API jars to `LostCities/build/libs/`.
 
-Check gameplay visually in Minecraft after changes to generation or rendering;
-successful compilation does not replace that verification.
+The build loads the first available shared script in this order.
+
+1. The file specified by `-Pgradletools_path=<path>`
+2. The integrated workspace's root `gradletools.gradle`
+3. The parent `../gradletools.gradle`
+4. The legacy sibling `../Multi_neo/gradletools.gradle`
+5. A standalone `gradletools.gradle` in the mod checkout
+6. [MultiWorkspace's 26.4_neo script](https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.4_neo/gradletools.gradle)
+
+Run `./gradlew :LostCities:runServerData` from the workspace root to regenerate
+the block tags in `src/generated/resources`. To check the client, open
+**Create New World → More → Cities**, select `onlycities`, then choose
+**Customize** and cycle to **Transport**. Check the preview and create the
+world. Verify buildings, streets and `/lostcities stats` after joining.
+
+The shared script supplies the Minecraft, NeoForge and loader version ranges.
+Gradle expands these ranges and the mod version in `neoforge.mods.toml` so
+the workspace and packaged jar use identical metadata.
 
 ## Parallel world generation
 

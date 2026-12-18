@@ -7,10 +7,10 @@ import mcjty.lostcities.LostCities;
 import mcjty.lostcities.worldgen.lost.cityassets.AssetRegistries;
 import mcjty.lostcities.worldgen.lost.cityassets.Building;
 import mcjty.lostcities.worldgen.lost.cityassets.BuildingPart;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 
 import javax.annotation.Nonnull;
 import java.util.stream.Stream;
@@ -18,7 +18,7 @@ import java.util.stream.StreamSupport;
 
 public class ModCommands {
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralCommandNode<CommandSourceStack> commands = dispatcher.register(
                 Commands.literal(LostCities.MODID)
                         .then(CommandCreateBuilding.register(dispatcher))
@@ -36,7 +36,7 @@ public class ModCommands {
                         .then(CommandUpdate.register())
                         .then(CommandUpdate.registerRefresh())
                         .then(CommandUpdate.registerRevert())
-                        .then(CommandPalette.register(buildContext))
+                        .then(CommandPalette.register())
         );
 
         dispatcher.register(Commands.literal("lost").redirect(commands));
@@ -46,17 +46,17 @@ public class ModCommands {
 
     @Nonnull
     static SuggestionProvider<CommandSourceStack> getPartSuggestionProvider() {
-        return (context, builder) -> {
+        return SuggestionProviders.serverOnly((server, context, builder) -> {
             Stream<BuildingPart> stream = StreamSupport.stream(AssetRegistries.PARTS.getIterable().spliterator(), false);
-            return SharedSuggestionProvider.suggest(stream.map(b -> b.getId().toString()), builder);
-        };
+            return SuggestionContext.suggest(stream.map(b -> b.getId().toString()), builder);
+        });
     }
 
     @Nonnull
     static SuggestionProvider<CommandSourceStack> getBuildingSuggestionProvider() {
-        return (context, builder) -> {
+        return SuggestionProviders.serverOnly((server, context, builder) -> {
             Stream<Building> stream = StreamSupport.stream(AssetRegistries.BUILDINGS.getIterable().spliterator(), false);
-            return SharedSuggestionProvider.suggest(stream.map(b -> b.getId().toString()), builder);
-        };
+            return SuggestionContext.suggest(stream.map(b -> b.getId().toString()), builder);
+        });
     }
 }

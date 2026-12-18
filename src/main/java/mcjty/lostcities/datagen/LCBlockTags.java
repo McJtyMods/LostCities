@@ -1,10 +1,9 @@
 package mcjty.lostcities.datagen;
 
-import mcjty.lostcities.LostCities;
 import mcjty.lostcities.worldgen.LostTags;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.DataGenerator;
+import net.minecraft.data.PackOutput;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.BlockItemTags;
 import net.minecraft.tags.TagKey;
@@ -14,16 +13,16 @@ import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.data.BlockTagsProvider;
 
 import javax.annotation.Nonnull;
-import java.util.Set;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class LCBlockTags extends BlockTagsProvider {
 
-    public LCBlockTags(DataGenerator generator, CompletableFuture<HolderLookup.Provider> lookupProvider ) {
-        super(generator.getPackOutput(), lookupProvider, LostCities.MODID);
+    public LCBlockTags(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider) {
+        super(output, lookupProvider);
     }
 
-    private static final Set<TagKey<Block>> PLANT_TAGS = Set.of(
+    private static final List<TagKey<Block>> PLANT_TAGS = List.of(
             BlockTags.CORAL_PLANTS,
             BlockTags.BAMBOO_BLOCKS,
             BlockTags.LOGS,
@@ -37,7 +36,7 @@ public class LCBlockTags extends BlockTagsProvider {
         for (TagKey<Block> tag : PLANT_TAGS) {
             tag(LostTags.FOLIAGE_TAG).addTag(tag);
         }
-        tag(LostTags.EASY_BREAKABLE_TAG).addTags(Tags.Blocks.GLASS_BLOCKS);
+        tag(LostTags.EASY_BREAKABLE_TAG).addTag(Tags.BlockItems.GLASS_BLOCKS.block());
         BuiltInRegistries.BLOCK.stream().forEach(block -> {
             if (block.defaultBlockState().getDestroySpeed(null, null) < 0.6f) {
                 tag(LostTags.EASY_BREAKABLE_TAG).add(block.builtInRegistryHolder().key());
@@ -59,8 +58,8 @@ public class LCBlockTags extends BlockTagsProvider {
                 Blocks.SCULK_CATALYST.builtInRegistryHolder().key(), Blocks.OCHRE_FROGLIGHT.builtInRegistryHolder().key(), Blocks.VERDANT_FROGLIGHT.builtInRegistryHolder().key(), Blocks.PEARLESCENT_FROGLIGHT.builtInRegistryHolder().key());
 
         tag(LostTags.ROTATABLE_TAG)
-                .addTag(net.minecraft.tags.BlockTags.STAIRS)
-                .addTag(net.minecraft.tags.BlockTags.DOORS);
+                .addTag(BlockTags.STAIRS)
+                .addTag(BlockTags.DOORS);
         tag(LostTags.NOT_BREAKABLE_TAG).add(Blocks.BEDROCK.builtInRegistryHolder().key(), Blocks.END_PORTAL.builtInRegistryHolder().key(),
                 Blocks.END_PORTAL_FRAME.builtInRegistryHolder().key(), Blocks.END_GATEWAY.builtInRegistryHolder().key());
 

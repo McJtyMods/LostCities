@@ -36,6 +36,7 @@ hs_err_pid*
 
 # Local machine/config files
 local.properties
+/gradletools.gradle
 .env
 .env.*
 

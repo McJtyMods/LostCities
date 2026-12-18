@@ -1,3 +1,6 @@
+26.4-13.0.0:
+- Port to Minecraft 26.4 on NeoForge.
+
 26.3-12.0.5:
 - Improved chunk generation performance in worlds with hierarchical streets.
 - Fixed a rare error that could leave city chunks unfinished when several chunks generated at once.

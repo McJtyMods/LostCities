@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -13,8 +12,10 @@ import mcjty.lostcities.config.ProfileSetup;
 import mcjty.lostcities.config.LostCityProfile;
 import mcjty.lostcities.varia.ComponentFactory;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -26,8 +27,8 @@ public class CommandSaveProfile implements Command<CommandSourceStack> {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return Commands.literal("saveprofile")
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
-                .then(Commands.argument("profile", StringArgumentType.word())
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
+                .then(Commands.argument("profile", StringArgument.word())
                     .executes(CMD));
     }
 

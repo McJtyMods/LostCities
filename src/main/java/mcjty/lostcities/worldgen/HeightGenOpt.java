@@ -1,15 +1,15 @@
 package mcjty.lostcities.worldgen;
 
-import net.minecraft.tags.BlockTags;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseChunk;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 
@@ -24,11 +24,13 @@ public class HeightGenOpt {
 
         DensityVolume volume = new DensityVolume(1, settings.height(), 1, x, settings.minY(), z);
         Aquifer.FluidStatus fluid = new Aquifer.FluidStatus(noise.seaLevel(), noise.defaultFluid());
-        try (NoiseChunk chunk = new NoiseChunk(rnd, null, noise, (bx, by, bz) -> fluid, Blender.empty(), volume)) {
+        try (NoiseChunk chunk = new NoiseChunk(rnd, volume, ContextMap.EMPTY, noise.noiseRouter().finalDensity(),
+                noise.aquifers().orElse(null), (bx, by, bz) -> fluid)) {
             DensitySampler.Bound density = chunk.cachingSamplers().get(noise.noiseRouter().finalDensity());
-            for (int y = settings.minY() + settings.height() - 1; y >= settings.minY(); y--) {
+            // NoiseChunk already found the highest non-air block. Skip the air above it and scan through fluids.
+            for (int y = chunk.volumeWithBlocks().maxBlockY(); y >= settings.minY(); y--) {
                 BlockState state = chunk.aquifer().computeSubstance(x, y, z, density.sampleValue(x, y, z));
-                if ((state == null ? noise.defaultBlock() : state).is(BlockTags.BLOCKS_MOTION_IN_HEIGHTMAP)) {
+                if (state == NoiseColumn.SOLID) {
                     return y + 1;
                 }
             }

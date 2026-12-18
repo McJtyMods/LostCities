@@ -301,8 +301,8 @@ public class ProfileConfigElement extends GuiElement {
 
         private void updateVisibility() {
             boolean rowVisible = visible && attribute != null;
-            textField.visible = rowVisible && textEditor;
-            choiceButton.visible = rowVisible && !textEditor;
+            textField.setVisible(rowVisible && textEditor);
+            choiceButton.setVisible(rowVisible && !textEditor);
             textField.setEditable(enabled);
             choiceButton.active = enabled;
             if (!rowVisible) {

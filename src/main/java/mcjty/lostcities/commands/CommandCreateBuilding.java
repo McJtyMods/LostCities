@@ -2,7 +2,6 @@ package mcjty.lostcities.commands;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -12,9 +11,11 @@ import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.worldgen.IDimensionInfo;
 import mcjty.lostcities.worldgen.lost.BuildingInfo;
 import mcjty.lostcities.worldgen.lost.cityassets.*;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.WorldCoordinates;
 import net.minecraft.core.BlockPos;
@@ -35,11 +36,11 @@ public class CommandCreateBuilding implements Command<CommandSourceStack> {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return Commands.literal("createbuilding")
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
                 .then(Commands.argument("name", IdentifierArgument.id())
                         .suggests(ModCommands.getBuildingSuggestionProvider())
-                        .then(Commands.argument("floors", IntegerArgumentType.integer(1, 20))
-                                .then(Commands.argument("cellars", IntegerArgumentType.integer(0, 10))
+                        .then(Commands.argument("floors", IntegerArgument.integer(1, 20))
+                                .then(Commands.argument("cellars", IntegerArgument.integer(0, 10))
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                                 .executes(CMD)))));
     }

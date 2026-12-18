@@ -1,6 +1,6 @@
 modLoader="javafml"
 license="MIT License https://github.com/McJtyMods/LostCities/blob/1.21_neo/LICENSE"
-loaderVersion="[2,)"
+loaderVersion="${loader_version_range}"
 issueTrackerURL="http://github.com/McJtyMods/LostCities/issues"
 displayURL="http://github.com/McJtyMods/LostCities/"
 #logoFile="examplemod.png" #optional
@@ -15,7 +15,7 @@ config="lostcities.mixins.json"
 
 [[mods]]
 modId="lostcities"
-version="${file.jarVersion}"
+version="${version}"
 displayName="LostCities"
 #updateJSONURL="http://myurl.me/" #optional
 description='''
@@ -24,12 +24,12 @@ Generate cities all over the world
 [[dependencies.lostcities]]
     modId="neoforge"
     type="required"
-    versionRange="[26.3.0.83,)"
+    versionRange="${neo_version_range}"
     ordering="NONE"
     side="BOTH"
 [[dependencies.lostcities]]
     modId="minecraft"
     type="required"
-    versionRange="[26.3]"
+    versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"

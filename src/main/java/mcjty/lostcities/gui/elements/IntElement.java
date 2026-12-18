@@ -56,7 +56,7 @@ public class IntElement extends GuiElement {
 
     @Override
     public void render(GuiGraphicsExtractor graphics) {
-        if (field.visible) {
+        if (field.isVisible()) {
             if (label != null) {
                 graphics.text(gui.getFont(), label, 10, y + 5, 0xffffffff);
             }

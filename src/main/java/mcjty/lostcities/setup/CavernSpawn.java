@@ -5,7 +5,6 @@ import mcjty.lostcities.worldgen.IDimensionInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -57,7 +56,7 @@ public final class CavernSpawn {
         }
         int minY = level.getMinY();
         int maxY = maxFloorY(level);
-        int startY = Mth.clamp(preferredFloorY, minY, maxY);
+        int startY = Math.clamp(preferredFloorY, minY, maxY);
         BlockPos.MutableBlockPos feet = new BlockPos.MutableBlockPos();
         for (int y = startY; y <= maxY; y++) {
             if (isSafe(level, feet.set(x, y + 1, z))) {
@@ -86,7 +85,7 @@ public final class CavernSpawn {
 
         int minY = level.getMinY() + 1;
         int maxY = Math.min(MAX_FLOOR_Y + 1, level.getMaxY() - 2);
-        BlockPos center = origin.atY(Mth.clamp(preferredFloorY + 1, minY, maxY));
+        BlockPos center = origin.atY(Math.clamp(preferredFloorY + 1, minY, maxY));
         for (int offset = 0; offset <= maxY - minY; offset++) {
             BlockPos spawn = findShelterOnFloor(level, center.below(offset), minY, maxY);
             if (spawn == null && offset > 0) {

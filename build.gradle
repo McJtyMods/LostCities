@@ -19,15 +19,14 @@ plugins {
 
 apply plugin: 'com.hypherionmc.modutils.modpublisher'
 
-// Share the 26.3 build tools in both integrated and standalone checkouts.
-def sharedTools = [rootProject.file('gradletools.gradle'),
-                   file('../Multi_neo/gradletools.gradle'),
-                   file('../gradletools.gradle')].find { it.isFile() }
-if (sharedTools != null) {
-    apply from: sharedTools
-} else {
-    apply from: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.3_neo/gradletools.gradle'
-}
+def sharedTools = [
+        project.findProperty('gradletools_path') ? file(project.property('gradletools_path')) : null,
+        rootProject != project ? rootProject.file('gradletools.gradle') : null,
+        file('../gradletools.gradle'),
+        file('../Multi_neo/gradletools.gradle'),
+        file('gradletools.gradle')
+].find { it?.isFile() }
+apply from: sharedTools ?: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.4_neo/gradletools.gradle'
 
 group = "com.github.mcjty"
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
@@ -47,8 +46,15 @@ sourceSets.main.resources {
 
 dependencies {
     mc()
-//    jei()
-//    top()
+}
+
+processResources {
+    def metadata = [version: project.version, minecraft_version_range: minecraft_version_range,
+                    neo_version_range: neo_version_range, loader_version_range: loader_version_range]
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
+    }
 }
 
 modpublisher(['the-one-probe'], [], ['the-one-probe'], [], [])
