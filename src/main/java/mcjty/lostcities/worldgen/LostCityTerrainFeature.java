@@ -2014,8 +2014,8 @@ public class LostCityTerrainFeature {
                     if (Config.FORCE_SAPLING_GROWTH.get()) {
                         RandomSource forkedRand = GenerationContext.current().random().fork();
                         GlobalTodo.get(world.getLevel()).addTodo(pos, (level) -> {
-                            if (level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))
-                                    && level.getBlockState(pos).getBlock() instanceof SaplingBlock) {
+                            // Deferred growth must not replace a different sapling planted in the meantime.
+                            if (level.getBlockState(pos).is(saplingBlock)) {
                                 level.setBlock(pos, finalB, Block.UPDATE_CLIENTS);
                                 // Use a fork so deferred growth never shares the generation context's random source
                                 saplingBlock.advanceTree(level, pos, finalB, forkedRand);
