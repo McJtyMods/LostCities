@@ -51,7 +51,7 @@ public class BooleanElement extends GuiElement {
     @Override
     public void render(GuiGraphicsExtractor graphics) {
         if (label != null) {
-            if (field.visible) {
+            if (field.isVisible()) {
                 graphics.text(gui.getFont(), label, 10, y + 5, 0xffffffff);
             }
         }
@@ -72,6 +72,6 @@ public class BooleanElement extends GuiElement {
 
     @Override
     public void setBasedOnMode(String mode) {
-        field.visible = page.equalsIgnoreCase(mode);
+        field.setVisible(page.equalsIgnoreCase(mode));
     }
 }

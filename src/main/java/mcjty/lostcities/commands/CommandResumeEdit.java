@@ -13,6 +13,7 @@ import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.worldgen.IDimensionInfo;
 import mcjty.lostcities.worldgen.lost.cityassets.AssetRegistries;
 import mcjty.lostcities.worldgen.lost.cityassets.BuildingPart;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -26,7 +27,7 @@ public class CommandResumeEdit implements Command<CommandSourceStack> {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return Commands.literal("resumeedit")
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS)).executes(CMD);
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS)).executes(CMD);
     }
 
 

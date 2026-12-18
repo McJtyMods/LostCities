@@ -18,7 +18,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 
 import javax.annotation.Nullable;
@@ -558,22 +557,9 @@ public class GuiLCConfig extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
-//        this.renderBackground(graphics, mouseX, mouseY, partialTicks);
-        super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         refreshButtons();
         renderExtra(graphics);
-        for(GuiEventListener listener : this.children()) {
-            if (listener instanceof AbstractWidget widget) {
-                if (widget.isMouseOver(mouseX, mouseY) && widget.visible) {
-                    // @todo 1.21.6
-//                    Tooltip tooltip = widget.getTooltip();
-//                    if (tooltip != null) {
-//                        setTooltipForNextRenderPass(tooltip.toCharSequence(this.minecraft));
-//                    }
-                    break;
-                }
-            }
-        }
+        super.extractRenderState(graphics);
     }
 }

@@ -77,16 +77,16 @@ public class ChunkHeightmap {
         int height1;
         int height2;
         int height3;
-        if (Config.OPTIMIZED_HEIGHTMAP.get()) {
-            height0 = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator,cx + 2, cz + 2, region, randomState);
-            height1 = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator,cx + 2, cz + 14,region, randomState);
-            height2 = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator,cx + 14, cz + 2, region, randomState);
-            height3 = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator,cx + 14, cz + 14, region, randomState);
+        if (Config.OPTIMIZED_HEIGHTMAP.get() && generator instanceof NoiseBasedChunkGenerator noiseGenerator) {
+            height0 = HeightGenOpt.getBaseHeight(noiseGenerator, cx + 2, cz + 2, region, randomState);
+            height1 = HeightGenOpt.getBaseHeight(noiseGenerator, cx + 2, cz + 14, region, randomState);
+            height2 = HeightGenOpt.getBaseHeight(noiseGenerator, cx + 14, cz + 2, region, randomState);
+            height3 = HeightGenOpt.getBaseHeight(noiseGenerator, cx + 14, cz + 14, region, randomState);
         } else {
-            height0 = generator.getBaseHeight(cx + 2, cz + 2, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
-            height1 = generator.getBaseHeight(cx + 2, cz + 14, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
-            height2 = generator.getBaseHeight(cx + 14, cz + 2, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
-            height3 = generator.getBaseHeight(cx + 14, cz + 14, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
+            height0 = generator.getFirstFreeHeight(cx + 2, cz + 2, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
+            height1 = generator.getFirstFreeHeight(cx + 2, cz + 14, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
+            height2 = generator.getFirstFreeHeight(cx + 14, cz + 2, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
+            height3 = generator.getFirstFreeHeight(cx + 14, cz + 14, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
         }
         minHeight = Math.min(height, Math.min(height0, Math.min(height1, Math.min(height2, height3))));
         maxHeight = Math.max(height, Math.max(height0, Math.max(height1, Math.max(height2, height3))));

@@ -3,7 +3,6 @@ package mcjty.lostcities.commands;
 import com.google.gson.*;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -24,8 +23,10 @@ import mcjty.lostcities.worldgen.lost.regassets.BuildingPartRE;
 import mcjty.lostcities.worldgen.lost.regassets.PaletteRE;
 import mcjty.lostcities.worldgen.lost.regassets.data.PaletteEntry;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -44,8 +45,8 @@ public class CommandExportPart implements Command<CommandSourceStack> {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return Commands.literal("exportpart")
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
-                .then(Commands.argument("name", StringArgumentType.word()).executes(CMD));
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                .then(Commands.argument("name", StringArgument.word()).executes(CMD));
     }
 
 

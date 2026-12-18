@@ -7,17 +7,16 @@ plugins {
     id 'com.hypherionmc.modutils.modpublisher' version '2.2.1'
 }
 
-def sharedTools = [rootProject.file('gradletools.gradle'),
-                   file('../Multi_fabric/gradletools.gradle'),
-                   file('../gradletools.gradle')].find { it.isFile() }
-if (sharedTools != null) {
-    apply from: sharedTools
-} else {
-    apply from: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkSpace/26.3_fabric/gradletools.gradle'
-}
+def sharedTools = [
+        project.findProperty('gradletools_path') ? file(project.property('gradletools_path')) : null,
+        rootProject != project ? rootProject.file('gradletools.gradle') : null,
+        file('../gradletools.gradle'),
+        file('../Multi_fabric/gradletools.gradle'),
+        file('gradletools.gradle')
+].find { it?.isFile() }
+apply from: sharedTools ?: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.4_fabric/gradletools.gradle'
 
 group = "com.github.mcjty"
-version = project.version
 
 base {
     archivesName = "${mod_id}-fabric-${minecraft_version}"
@@ -34,16 +33,11 @@ if (System.getenv('BUILD_NUMBER') != null) {
     version += "-${System.getenv('BUILD_NUMBER')}"
 }
 
-repositories {
-    mavenCentral()
-    maven {
-        name = "Fuzs Mod Resources"
-        url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
-    }
-}
+repos()
 
 sourceSets.main.resources {
     srcDir 'src/generated/resources'
+    exclude '.cache/**'
 }
 
 tasks.withType(Jar).configureEach {
@@ -51,40 +45,13 @@ tasks.withType(Jar).configureEach {
 }
 
 loom {
-    def aw = file("src/main/resources/META-INF/${mod_id}.accesswidener")
-    if (aw.exists()) {
-        accessWidenerPath.set(aw)
-    }
-    runs {
-        client {
-            client()
-            setConfigName('Fabric Client')
-            ideConfigGenerated(true)
-            runDir('runs/client')
-        }
-        server {
-            server()
-            setConfigName('Fabric Server')
-            ideConfigGenerated(true)
-            runDir('runs/server')
-        }
-        datagen {
-            server()
-            name 'Fabric Data Generation'
-            vmArg '-Dfabric-api.datagen'
-            vmArg '-Dfabric-api.datagen.output-dir=' + file('src/generated/resources').absolutePath
-            vmArg '-Dfabric-api.datagen.modid=' + mod_id
-            runDir 'build/datagen'
-        }
-    }
+    accessWidenerPath = file("src/main/resources/META-INF/${mod_id}.accesswidener")
 }
+runs()
 
 dependencies {
-    minecraft "com.mojang:minecraft:${minecraft_version}"
-    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
-    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
-    implementation "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${forge_config_api_port_version}"
+    mc()
+    config()
 }
 
 modpublisher([], ['fabric-api', 'forge-config-api-port'], [], ['fabric-api', 'forge-config-api-port'], [])
@@ -96,6 +63,7 @@ processResources {
             'mod_name'             : mod_name,
             'minecraft_version'    : minecraft_version,
             'fabric_loader_version': fabric_loader_version,
+            'config_port_version'  : forge_config_api_port_version,
             'java_version'         : java_version
     ]
     filesMatching('fabric.mod.json') {

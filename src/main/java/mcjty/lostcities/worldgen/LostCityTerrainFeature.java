@@ -956,17 +956,11 @@ public class LostCityTerrainFeature {
         RandomState randomState = chunkProvider.randomState();
 
         int height;
-        if (Config.OPTIMIZED_HEIGHTMAP.get()) {
-            height = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator, cx + 8, cz + 8, region, randomState);
+        if (Config.OPTIMIZED_HEIGHTMAP.get() && generator instanceof NoiseBasedChunkGenerator noiseGenerator) {
+            height = HeightGenOpt.getBaseHeight(noiseGenerator, cx + 8, cz + 8, region, randomState);
         } else {
-            height = generator.getBaseHeight(cx + 8, cz + 8, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
+            height = generator.getFirstFreeHeight(cx + 8, cz + 8, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
         }
-//        int height2 = HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator, cx + 8, cz + 8, region, randomState);
-//        if (Math.abs(height - height2) > 4) {
-//            System.out.println("height1 / height2 = " + height + " / height2 = " + height2 + ", at position " + (cx + 8) + ", " + (cz + 8));
-//            generator.getBaseHeight(cx + 8, cz + 8, Heightmap.Types.OCEAN_FLOOR_WG, region, randomState);
-//            HeightGenOpt.getBaseHeight((NoiseBasedChunkGenerator) generator, cx + 8, cz + 8, region, randomState);
-//        }
         heightmap.update(height);
     }
 

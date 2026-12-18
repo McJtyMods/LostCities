@@ -64,7 +64,7 @@ public class ForgeEventHandlers {
     private final Map<ResourceKey<Level>, BlockPos> spawnPositions = new HashMap<>();
 
     public static void register() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher, registryAccess));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> INSTANCE.onPlayerFirstJoin(handler.player));
         ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> ChunkPartData.onChunkLoad(chunk));
         ServerTickEvents.END_LEVEL_TICK.register(INSTANCE::onWorldTick);

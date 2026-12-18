@@ -5,7 +5,11 @@
       "required": false
     },
     {
-      "id": "#minecraft:saplings",
+      "id": "#minecraft:bamboo_blocks",
+      "required": false
+    },
+    {
+      "id": "#minecraft:logs",
       "required": false
     },
     {
@@ -13,15 +17,11 @@
       "required": false
     },
     {
+      "id": "#minecraft:saplings",
+      "required": false
+    },
+    {
       "id": "#minecraft:flowers",
-      "required": false
-    },
-    {
-      "id": "#minecraft:bamboo_blocks",
-      "required": false
-    },
-    {
-      "id": "#minecraft:logs",
       "required": false
     }
   ]

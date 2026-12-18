@@ -11,6 +11,7 @@ import mcjty.lostcities.setup.Registration;
 import mcjty.lostcities.varia.ChunkCoord;
 import mcjty.lostcities.varia.ComponentFactory;
 import mcjty.lostcities.worldgen.IDimensionInfo;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -29,15 +30,15 @@ public final class CommandUpdate {
     }
 
     public static ArgumentBuilder<CommandSourceStack, ?> register() {
-        return Commands.literal("update").requires(Commands.hasPermission(Commands.LEVEL_MODERATORS)).executes(CommandUpdate::run);
+        return Commands.literal("update").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS)).executes(CommandUpdate::run);
     }
 
     public static ArgumentBuilder<CommandSourceStack, ?> registerRefresh() {
-        return Commands.literal("refreshworld").requires(Commands.hasPermission(Commands.LEVEL_MODERATORS)).executes(CommandUpdate::refresh);
+        return Commands.literal("refreshworld").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS)).executes(CommandUpdate::refresh);
     }
 
     public static ArgumentBuilder<CommandSourceStack, ?> registerRevert() {
-        return Commands.literal("revert").requires(Commands.hasPermission(Commands.LEVEL_MODERATORS)).executes(CommandUpdate::revert);
+        return Commands.literal("revert").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS)).executes(CommandUpdate::revert);
     }
 
     private static int run(CommandContext<CommandSourceStack> context) {

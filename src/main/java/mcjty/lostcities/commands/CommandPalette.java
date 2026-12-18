@@ -1,6 +1,5 @@
 package mcjty.lostcities.commands;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -9,11 +8,12 @@ import mcjty.lostcities.LostCities;
 import mcjty.lostcities.editor.PaletteEditor;
 import mcjty.lostcities.varia.Tools;
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.blocks.BlockStateArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
@@ -38,21 +38,21 @@ public final class CommandPalette {
     private CommandPalette() {
     }
 
-    public static LiteralCommandNode<CommandSourceStack> register(CommandBuildContext buildContext) {
+    public static LiteralCommandNode<CommandSourceStack> register() {
         LiteralCommandNode<CommandSourceStack> palette = Commands.literal("palette")
-                .requires(Commands.hasPermission(Commands.LEVEL_MODERATORS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS))
                 .then(inspectCommand(false))
-                .then(editCommand("set", Edit.SET, buildContext, false))
-                .then(editCommand("add", Edit.ADD, buildContext, false))
-                .then(editCommand("weight", Edit.WEIGHT, buildContext, false))
-                .then(editCommand("remove", Edit.REMOVE, buildContext, false))
-                .then(editCommand("split", Edit.SPLIT, buildContext, false))
+                .then(editCommand("set", Edit.SET, false))
+                .then(editCommand("add", Edit.ADD, false))
+                .then(editCommand("weight", Edit.WEIGHT, false))
+                .then(editCommand("remove", Edit.REMOVE, false))
+                .then(editCommand("split", Edit.SPLIT, false))
                 .then(Commands.literal("shared")
                         .then(inspectCommand(true))
-                        .then(editCommand("set", Edit.SET, buildContext, true))
-                        .then(editCommand("add", Edit.ADD, buildContext, true))
-                        .then(editCommand("weight", Edit.WEIGHT, buildContext, true))
-                        .then(editCommand("remove", Edit.REMOVE, buildContext, true))).build();
+                        .then(editCommand("set", Edit.SET, true))
+                        .then(editCommand("add", Edit.ADD, true))
+                        .then(editCommand("weight", Edit.WEIGHT, true))
+                        .then(editCommand("remove", Edit.REMOVE, true))).build();
         palette.addChild(Commands.literal("in")
                 .then(Commands.argument("dimension", DimensionArgument.dimension()).redirect(palette,
                         context -> context.getSource().withLevel(DimensionArgument.getDimension(context, "dimension")))).build());
@@ -66,18 +66,18 @@ public final class CommandPalette {
                         inspect(context.getSource(), BlockPosArgument.getBlockPos(context, "pos"), shared)));
     }
 
-    private static ArgumentBuilder<CommandSourceStack, ?> editCommand(String name, Edit edit, CommandBuildContext buildContext, boolean shared) {
-        var state = Commands.argument("block", BlockStateArgument.block(buildContext));
+    private static ArgumentBuilder<CommandSourceStack, ?> editCommand(String name, Edit edit, boolean shared) {
+        var state = Commands.argument("block", BlockStateArgument.block());
         if (edit == Edit.ADD || edit == Edit.WEIGHT) {
-            state.then(Commands.argument("weight", IntegerArgumentType.integer(1, PaletteEditor.TOTAL_WEIGHT - 1))
-                    .executes(context -> edit(context, edit, IntegerArgumentType.getInteger(context, "weight"), shared)));
+            state.then(Commands.argument("weight", IntegerArgument.integer(1, PaletteEditor.TOTAL_WEIGHT - 1))
+                    .executes(context -> edit(context, edit, IntegerArgument.getInteger(context, "weight"), shared)));
         } else {
             state.executes(context -> edit(context, edit, 0, shared));
         }
         var target = Commands.argument("pos", BlockPosArgument.blockPos());
         if (shared) {
             target.then(Commands.argument("palette", IdentifierArgument.id())
-                    .then(Commands.argument("symbol", IntegerArgumentType.integer(0, Character.MAX_VALUE)).then(state)));
+                    .then(Commands.argument("symbol", IntegerArgument.integer(0, Character.MAX_VALUE)).then(state)));
         } else {
             target.then(state);
         }
@@ -160,7 +160,7 @@ public final class CommandPalette {
         try {
             PaletteEditor editor = PaletteEditor.open(source.getLevel(), edit.dimension(), edit.chunk(), edit.data(), pos, shared);
             if (shared) {
-                editor.requireSharedTarget(IdentifierArgument.getId(context, "palette"), IntegerArgumentType.getInteger(context, "symbol"));
+                editor.requireSharedTarget(IdentifierArgument.getId(context, "palette"), IntegerArgument.getInteger(context, "symbol"));
             }
             BlockState block = BlockStateArgument.getBlock(context, "block").getState();
             switch (action) {

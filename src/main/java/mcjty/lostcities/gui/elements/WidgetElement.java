@@ -13,6 +13,6 @@ public class WidgetElement extends GuiElement {
 
     @Override
     public void setBasedOnMode(String mode) {
-        widget.visible = mode.equalsIgnoreCase(page);
+        widget.setVisible(mode.equalsIgnoreCase(page));
     }
 }

@@ -1,52 +1,45 @@
 # Development setup
 
-Lost Cities targets Minecraft 26.3 with Fabric Loader and Java 25. The Gradle
-wrapper uses Gradle 9.6.0. Its checked-in
-`gradle/gradle-daemon-jvm.properties` requires Java 25 for the Gradle daemon,
-even when the wrapper is launched from a Java 17 shell. Gradle detects a local
-Java 25 installation or provisions one through the Foojay resolver, then uses
-the same Java version for the compiler toolchain.
+The `26.4_fabric` branch targets Minecraft 26.4 on Fabric. Use Java 25 with
+Gradle 9.8.0 and Loom 1.19.7. Check out this branch in `LostCities/` inside
+the matching MultiWorkspace. Open the root `build.gradle` in IntelliJ, set
+the Gradle user home to the workspace's `.gradle-user-home` directory and
+reload Gradle. Use `./gradlew :workspace:ideaSyncTask` to generate the combined **Client** and **Server** run configurations.
 
-IntelliJ game run configurations must also use Java 25. Set the Project SDK to
-Java 25 before launching a generated run configuration. The Gradle JVM itself
-is selected by the daemon criteria file when the IDE delegates to Gradle.
+From the workspace root, build both jars and launch the included mods together.
 
-When changing the project's `java_version`, regenerate and commit the daemon
-criteria file with:
-
-```bash
-./gradlew updateDaemonJvm
+```sh
+./gradlew :LostCities:build :LostCities:apiJar :workspace:classes
+./gradlew :workspace:runClient
 ```
 
-When included in `Multi_fabric`, Lost Cities configures `updateDaemonJvm`
-only if the task exists; Gradle creates it on the root project. To check
-the combined workspace configuration, run `./gradlew help` from `Multi_fabric`
-with Java 25. The access-widener path in `fabric.mod.json` uses the literal
-`META-INF/lostcities.accesswidener` because Loom reads it before resource
-placeholders are expanded.
+For a standalone build from the nested Lost Cities checkout, use
+`./gradlew --gradle-user-home ../.gradle-user-home build apiJar`. Both build
+modes write the mod and API jars to `LostCities/build/libs/`.
 
-Use the wrapper for normal checks:
+The build loads the first available shared script in this order.
 
-```bash
-./gradlew compileJava
-./gradlew build
-```
+1. The file specified by `-Pgradletools_path=<path>`
+2. The integrated workspace's root `gradletools.gradle`
+3. The parent `../gradletools.gradle`
+4. The legacy sibling `../Multi_fabric/gradletools.gradle`
+5. A standalone `gradletools.gradle` in the mod checkout
+6. [MultiWorkspace's 26.4_fabric script](https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.4_fabric/gradletools.gradle)
 
-Fabric Loom defines `client`, `server`, and `datagen` run configurations. Run
-data generation with:
+Run `./gradlew :LostCities:runDatagen` from the workspace root to regenerate
+the block tags in `src/generated/resources`. To check the client, open
+**Create New World → More → Cities**, select `onlycities`, then choose
+**Customize** and cycle to **Transport**. Check the preview and create the
+world. Verify buildings, streets and `/lostcities stats` after joining.
 
-```bash
-./gradlew runDatagen
-```
+Loom reads the literal `META-INF/lostcities.accesswidener` path in
+`fabric.mod.json` before resource expansion. The shared script supplies
+Minecraft, Fabric Loader, Fabric API and Forge Config API Port versions.
 
-Generated tags are written to `src/generated/resources`, which is included in
-the main resource source set. Do not edit build output or Loom's generated run
-directories as source.
-
-The build uses official Minecraft names, Fabric Loader, Fabric API, and Forge
-Config API Port. The latter keeps the existing `ModConfigSpec` definitions and
-the `config/lostcities/*.toml` file format compatible. NeoForge access
-transformers are represented by `META-INF/lostcities.accesswidener`.
+The standalone wrapper uses `gradle/gradle-daemon-jvm.properties` to select
+or provision a Java 25 daemon. If `java_version` changes, regenerate that
+file with `./gradlew --gradle-user-home ../.gradle-user-home updateDaemonJvm`.
+Gradle creates this task only on the root project.
 
 ## Publishing
 
@@ -67,10 +60,6 @@ publishMod` instead.
 Lost Cities' world-level caches use Minecraft's global `SavedDataStorage` with
 namespaced `SavedDataType` identifiers. New saved data is written below the
 world data directory in the `lostcities` namespace.
-
-Shared publishing helpers come from the integrated workspace, sibling
-`../Multi_fabric/gradletools.gradle`, nested parent, or the remote
-`26.3_fabric` script. No local `gradletools.gradle` copy is required.
 
 ## Parallel world generation
 

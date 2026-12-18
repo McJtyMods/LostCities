@@ -1,8 +1,8 @@
 # Fabric integration
 
 The Fabric port keeps world-generation algorithms, asset identifiers, JSON
-formats, profiles, saved-data identifiers, and commands shared with Lost Cities
-11.0. Loader-specific behavior is isolated in the initializer and setup
+formats, profiles, saved-data identifiers, and commands shared with the NeoForge
+port. Loader-specific behavior is isolated in the initializer and setup
 classes.
 
 The loader integration was reconciled against the earlier
@@ -12,8 +12,11 @@ while this repository's current sources and assets remain authoritative.
 ## Dependencies and entrypoints
 
 `fabric.mod.json` declares common, client, and data-generation entrypoints. The
-runtime requires Fabric Loader, Fabric API, and Forge Config API Port. Config
-files remain under `config/lostcities` and retain their TOML schema.
+runtime requires Fabric Loader, Fabric API, and Forge Config API Port. Forge
+Config API Port v6 registers the client and local settings in
+`config/lostcities/client.toml` and `config/lostcities/common.toml`. Synced
+settings retain the filename `lostcities-server.toml`. A copy in the world's
+`syncedconfig/` directory overrides the global file in `config/`.
 
 The two configured features are registered directly in Minecraft's feature
 registry. Fabric biome modifications inject `lostcities:lostcities` during raw
@@ -31,8 +34,8 @@ for genuinely new worlds. Existing worlds without that saved marker continue
 to use legacy generation modes.
 
 The world-creation `Cities` button is added with Fabric's screen API and is
-visible on the More tab. A client-only render-state mixin retains the decorative
-configuration icon beside it.
+visible on the More tab. The screen's `afterBackground` callback updates the
+button visibility and draws the configuration icon below it.
 
 ## Public generation events
 

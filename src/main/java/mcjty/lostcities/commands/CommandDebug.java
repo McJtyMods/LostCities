@@ -18,6 +18,7 @@ import mcjty.lostcities.worldgen.lost.Orientation;
 import mcjty.lostcities.worldgen.street.HierarchicalBridgePlanner;
 import mcjty.lostcities.worldgen.street.PlannedBridgeInfo;
 import mcjty.lostcities.worldgen.street.PlannedStreetInfo;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,7 +32,7 @@ public class CommandDebug implements Command<CommandSourceStack> {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return Commands.literal("debug")
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
                 .executes(CMD);
     }
 

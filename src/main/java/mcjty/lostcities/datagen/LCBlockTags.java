@@ -13,12 +13,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 import javax.annotation.Nonnull;
-import java.util.Set;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class LCBlockTags extends FabricTagsProvider.BlockTagsProvider {
 
-    private static final Set<TagKey<Block>> PLANT_TAGS = Set.of(
+    private static final List<TagKey<Block>> PLANT_TAGS = List.of(
             BlockTags.CORAL_PLANTS,
             BlockTags.BAMBOO_BLOCKS,
             BlockTags.LOGS,

@@ -1,6 +1,7 @@
 package mcjty.lostcities;
 
-import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry;
+import fuzs.forgeconfigapiport.fabric.api.v6.ConfigRegistry;
+import fuzs.forgeconfigapiport.fabric.fml.config.ModConfig;
 import mcjty.lostcities.network.PacketRequestProfile;
 import mcjty.lostcities.network.PacketReturnProfileToClient;
 import mcjty.lostcities.setup.Config;
@@ -21,7 +22,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.neoforged.fml.config.ModConfig;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -47,8 +47,8 @@ public class LostCities implements ModInitializer {
         new File(configPath + File.separator + MODID).mkdirs();
 
         ConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.CLIENT, Config.CLIENT_CONFIG, "lostcities/client.toml");
-        ConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.COMMON, Config.COMMON_CONFIG, "lostcities/common.toml");
-        ConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.SERVER, Config.SERVER_CONFIG);
+        ConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.LOCAL, Config.COMMON_CONFIG, "lostcities/common.toml");
+        ConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.SYNCED, Config.SERVER_CONFIG, "lostcities-server.toml");
 
         setup.preInit();
         setup.init();

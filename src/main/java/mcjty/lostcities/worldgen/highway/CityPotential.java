@@ -1,7 +1,5 @@
 package mcjty.lostcities.worldgen.highway;
 
-import net.minecraft.util.Mth;
-
 @FunctionalInterface
 public interface CityPotential {
     int SCORE_SCALE = 1_000_000;
@@ -13,6 +11,6 @@ public interface CityPotential {
     }
 
     static int score(float potential) {
-        return Math.round(Mth.clamp(potential, 0.0f, 1.0f) * SCORE_SCALE);
+        return Math.round(Math.clamp(potential, 0.0f, 1.0f) * SCORE_SCALE);
     }
 }
