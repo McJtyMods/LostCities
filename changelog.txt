@@ -1,3 +1,8 @@
+26.1.2-10.0.11:
+- Improved chunk generation performance in worlds with hierarchical streets.
+- Fixed a rare error that could leave city chunks unfinished when several chunks generated at once.
+- Fixed server stalls when trees tried to grow before nearby city chunks finished generating.
+
 26.1.2-10.0.10:
 - Fixed gaps in the water above lowered terrain, rooftops and ruins in flooded cities such as Atlantis.
 
