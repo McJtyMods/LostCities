@@ -3,6 +3,7 @@ package mcjty.lostcities.worldgen.street;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * Pure, order-independent HIERARCHICAL_GRID_V1 road field.
@@ -28,6 +29,9 @@ public final class HierarchicalStreetPlanner {
     private static final long TERTIARY_ORIGIN_SALT = 0x52ae901bd4763cf8L;
     private static final long TERTIARY_LENGTH_SALT = 0x6c03f1a984d27be5L;
 
+    private static final int LAYOUT_CACHE_SIZE = 4096;
+
+    private final AtomicReferenceArray<CachedLayout> layoutCache = new AtomicReferenceArray<>(LAYOUT_CACHE_SIZE);
     private final long seed;
     private final long dimensionSalt;
     private final StreetPlannerSettings settings;
@@ -94,6 +98,20 @@ public final class HierarchicalStreetPlanner {
         // inclusive bound; forced candidates cap each search at primaryForceEvery.
         int candidateX = Math.toIntExact(Math.floorDiv((long) chunkX - primaryOffsetX, settings.primarySpacingX()));
         int candidateZ = Math.toIntExact(Math.floorDiv((long) chunkZ - primaryOffsetZ, settings.primarySpacingZ()));
+        long key = ((long) candidateX << 32) | Integer.toUnsignedLong(candidateZ);
+        int slot = (int) mix64(key) & (LAYOUT_CACHE_SIZE - 1);
+        CachedLayout cached = layoutCache.get(slot);
+        if (cached != null && cached.key == key) {
+            return cached.layout;
+        }
+
+        // Publish the key and immutable layout together. Racing misses or collisions only cost a recomputation.
+        BlockLayout layout = computeBlockLayout(candidateX, candidateZ);
+        layoutCache.set(slot, new CachedLayout(key, layout));
+        return layout;
+    }
+
+    private BlockLayout computeBlockLayout(int candidateX, int candidateZ) {
         int blockX = findActiveAtOrBefore(candidateX, true);
         int blockZ = findActiveAtOrBefore(candidateZ, false);
         int nextBlockX = findActiveAfter(blockX, true);
@@ -337,6 +355,8 @@ public final class HierarchicalStreetPlanner {
         value = (value ^ (value >>> 27)) * 0x94d049bb133111ebL;
         return value ^ (value >>> 31);
     }
+
+    private record CachedLayout(long key, BlockLayout layout) { }
 
     private record RawRoad(PlannedRoadType roadType, BlockLayout block, TertiaryRoadSegment tertiary) { }
 
