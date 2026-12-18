@@ -1,3 +1,7 @@
+1.20-7.5.12:
+- Improved chunk generation performance in worlds with hierarchical streets.
+- Fixed server stalls when trees tried to grow before nearby city chunks finished generating.
+
 1.20-7.5.11:
 - Fixed gaps in the water above lowered terrain, rooftops and ruins in flooded cities such as Atlantis.
 

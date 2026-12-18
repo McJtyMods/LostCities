@@ -7,6 +7,7 @@ Developer documentation:
 - [Profile options](https://mcjty.eu/docs/mods/lost-cities/profile_options)
 - [Exporting edits to generated parts](docs/edit_mode.md)
 - [Cavern spawn behavior](docs/profile_options.md#cavern-spawn)
+- [Street layouts and deferred generation work](docs/development.md#parallel-world-generation)
 - [World-generation thread safety](https://mcjty.eu/docs/mods/lost-cities/thread_safety)
 - [Changelog](changelog.txt)
 
