@@ -5,8 +5,8 @@ Minecraft and NeoForge versions come from the shared `gradletools.gradle`.
 
 The build searches for that script in this order:
 
-1. The Gradle root project's `gradletools.gradle`, including an integrated Multi_neo build.
-2. The sibling `../Multi_neo/gradletools.gradle` for standalone sibling checkouts.
+1. The Gradle root project's `gradletools.gradle`, including the integrated workspace build.
+2. The sibling `../Multi_neo/gradletools.gradle` for legacy checkouts.
 3. The parent `../gradletools.gradle` for checkouts nested in a workspace.
 4. The published `MultiWorkspace/26.3_neo/gradletools.gradle` when no local shared script exists.
 
@@ -18,8 +18,8 @@ For standalone compilation, run this from the Lost Cities checkout:
 ./gradlew compileJava
 ```
 
-For integrated development, open `Multi_neo/build.gradle` in IntelliJ and run this
-from Multi_neo:
+For integrated development, open `../build.gradle` in IntelliJ and run this
+from the workspace root:
 
 ```sh
 ./gradlew :LostCities:compileJava
