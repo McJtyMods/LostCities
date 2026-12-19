@@ -18,9 +18,9 @@ criteria file with:
 ./gradlew updateDaemonJvm
 ```
 
-When included in `Multi_fabric`, Lost Cities configures `updateDaemonJvm`
+When included in the workspace, Lost Cities configures `updateDaemonJvm`
 only if the task exists; Gradle creates it on the root project. To check
-the combined workspace configuration, run `./gradlew help` from `Multi_fabric`
+the combined workspace configuration, run `./gradlew help` from the workspace root
 with Java 25. The access-widener path in `fabric.mod.json` uses the literal
 `META-INF/lostcities.accesswidener` because Loom reads it before resource
 placeholders are expanded.
