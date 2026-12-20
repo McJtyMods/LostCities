@@ -1,3 +1,6 @@
+26.2-11.0.9:
+- Fixed buildings floating above the water when their lowest floor is higher than the flooded city waterline.
+
 26.2-11.0.8:
 - Improved chunk generation performance in worlds with hierarchical streets.
 - Fixed a rare error that could leave city chunks unfinished when several chunks generated at once.
