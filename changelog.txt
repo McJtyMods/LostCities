@@ -1,3 +1,6 @@
+1.20-7.5.13:
+- Fixed buildings floating above the water when their lowest floor is higher than the flooded city waterline.
+
 1.20-7.5.12:
 - Improved chunk generation performance in worlds with hierarchical streets.
 - Fixed server stalls when trees tried to grow before nearby city chunks finished generating.
