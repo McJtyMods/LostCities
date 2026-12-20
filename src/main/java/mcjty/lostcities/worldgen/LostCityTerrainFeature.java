@@ -555,9 +555,9 @@ public class LostCityTerrainFeature {
 
     public void clearRange(BuildingInfo info, int x, int z, int height1, int height2, boolean dowater) {
         if (dowater) {
-            // Special case for drowned city
+            // A raised ground floor can start above water. Keep its foundation intact.
             getDriver().setBlockRange(x, height1, z, info.waterLevel, liquid);
-            getDriver().setBlockRangeToAir(x, info.waterLevel + 1, z, height2);
+            getDriver().setBlockRangeToAir(x, Math.max(height1, info.waterLevel + 1), z, height2);
         } else {
             getDriver().setBlockRangeToAir(x, height1, z, height2);
         }
@@ -565,9 +565,9 @@ public class LostCityTerrainFeature {
 
     public void clearRange(BuildingInfo info, int x, int z, int height1, int height2, boolean dowater, Predicate<BlockState> test) {
         if (dowater) {
-            // Special case for drowned city
+            // A raised ground floor can start above water. Keep its foundation intact.
             getDriver().setBlockRange(x, height1, z, info.waterLevel, liquid, test);
-            getDriver().setBlockRangeToAir(x, info.waterLevel + 1, z, height2, test);
+            getDriver().setBlockRangeToAir(x, Math.max(height1, info.waterLevel + 1), z, height2, test);
         } else {
             getDriver().setBlockRangeToAir(x, height1, z, height2, test);
         }
@@ -2351,6 +2351,7 @@ public class LostCityTerrainFeature {
         } else { // (also for spheres)
             // For normal worldgen we have a thin layer of 'border' blocks because that looks nicer
             // We try to avoid this layer in big caves though
+            int firstDryY = getFirstDryY(info);
             for (int x = 0; x < 16; ++x) {
                 for (int z = 0; z < 16; ++z) {
                     if (isSide(x, z)) {
@@ -2358,6 +2359,10 @@ public class LostCityTerrainFeature {
                         if (y >= lowestLevel) {
                             // The building generates below heightmap height. So we generate a border of 3 only
                             y = lowestLevel - 3;
+                        }
+                        // A chunk height estimate can miss open water along a raised building's edge.
+                        if (firstDryY != Integer.MIN_VALUE && lowestLevel > firstDryY) {
+                            y = Math.min(y, firstDryY - 1);
                         }
                         setBlocksFromPalette(x, y, z, lowestLevel, palette, borderBlock);
                     }
